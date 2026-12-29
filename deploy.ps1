@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Packages the module into sandbox-settlement-manager_<version>.zip for distribution.
+  Packages the module into <module id>.zip (sandbox-settlement-manager.zip) for distribution.
 
 .DESCRIPTION
-  Reads the version from module.json and zips only the files/directories Foundry actually
+  Reads the module id from module.json and zips only the files/directories Foundry actually
   needs to run the module (lang, presets, scripts, styles, templates, module.json), with each
   of those sitting at the root of the archive. Always runs against the directory this script
   lives in, regardless of the caller's working directory.
@@ -20,9 +20,9 @@ if (-not (Test-Path $moduleJsonPath)) {
 }
 
 $manifest = Get-Content $moduleJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$version = $manifest.version
-if ([string]::IsNullOrWhiteSpace($version)) {
-    Write-Error "module.json has no 'version' field"
+$moduleId = $manifest.id
+if ([string]::IsNullOrWhiteSpace($moduleId)) {
+    Write-Error "module.json has no 'id' field"
     exit 1
 }
 
@@ -35,7 +35,7 @@ if ($missing) {
     exit 1
 }
 
-$zipName = "sandbox-settlement-manager_$version.zip"
+$zipName = "$moduleId.zip"
 $zipPath = Join-Path $root $zipName
 
 if (Test-Path $zipPath) {
