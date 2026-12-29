@@ -1,3 +1,6 @@
+# v1.1.1
+## Minor
+- Minor fix to Item Settings to make sure they scroll/expand when content is too large for the display window.
 # v1.1.0
 ## Major
 - Added Stables for handling pet/hireling purchases/rentals.
