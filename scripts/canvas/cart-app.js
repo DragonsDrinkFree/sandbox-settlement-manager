@@ -1,9 +1,11 @@
 import { MODULE_ID, SETTINGS, FLAGS, LOCATION_TYPE_IDS, getTypeEntries } from '../constants.js';
+import { getCurrencyContext } from "../utils/currency-utils.js";
 import { CART_HOOK, cartManager } from './cart-manager.js';
 import { PurchaseDialog } from './purchase-dialog.js';
 import { calculateChange, formatAmounts, parseExchangeRate, costInStandard, getSettlementMaxDenomValue, grantStandardToActor, removeCoinsFromActor, readActorBalance } from '../utils/currency-utils.js';
 import { getWorldTimeConfig } from '../time/world-time.js';
-import { SOCKET_CHANNEL, SOCKET_TYPES } from '../socket.js';
+import { SOCKET_CHANNEL, SOCKET_TYPES, _handlePurchaseStableAnimal } from '../socket.js';
+import { findActiveBookingForLodging, createNewLodgingBooking, extendLodgingBooking, promptNewOrExtendLodging } from './lodging-fulfillment.js';
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -81,7 +83,7 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const item of rawItems) {
       const lineTotal = cartManager.computeLineTotal(item, currencies);
       let lineTotalLabel = '—';
-      const mapped = { ...item, isLodging: item.type === 'lodging', isSellItem: item.type === 'sellItem', isExchange: item.type === 'exchange', lineTotalLabel };
+      const mapped = { ...item, isLodging: item.type === 'lodging', isSellItem: item.type === 'sellItem', isExchange: item.type === 'exchange', isStableAnimal: item.type === 'stableAnimal', lineTotalLabel };
 
       if (item.type === 'exchange') {
         const fromCurr = currencies.find(c => c.id === item.fromCurrencyId);
@@ -219,9 +221,7 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onCheckout() {
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies     = currencyConfig.currencies ?? [];
-    const mode           = currencyConfig.mode ?? 'loose';
+    const { currencies, mode } = getCurrencyContext();
     const items          = cartManager.items;
 
     // Authoritative stock guard: never charge for more merchant stock than is currently available.
@@ -243,21 +243,49 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const expense = { id: 'cart-total', name: game.i18n.localize('SANDBOX_SETTLEMENT_MANAGER.cart.title'), ...total };
       const result = await PurchaseDialog.open({ expense, currencies, mode });
       if (!result) return;
+      const lodgingDecisions = await CartApp.#resolveLodgingDecisions(items, result.receivingActorId);
       await CartApp.#recordLedgerEntries(items, result.actorId, currencies);
-      await CartApp.#processFulfillments(items, result.actorId, currencies, mode);
+      await CartApp.#processFulfillments(items, result.actorId, currencies, mode, result.receivingActorId, lodgingDecisions);
     } else if (netStd < -1e-9) {
       // Merchant owes player — grant currency constrained to settlement denomination
       await grantStandardToActor(game.actors.get(actorId), Math.abs(netStd), currencies, mode, maxDenomValue);
       await CartApp.#recordLedgerEntries(items, actorId, currencies);
-      await CartApp.#processFulfillments(items, actorId, currencies, mode);
+      await CartApp.#processFulfillments(items, actorId, currencies, mode, actorId);
     } else {
       // Balanced — just fulfill both sides
       if (!items.length) return;
       await CartApp.#recordLedgerEntries(items, actorId, currencies);
-      await CartApp.#processFulfillments(items, actorId, currencies, mode);
+      await CartApp.#processFulfillments(items, actorId, currencies, mode, actorId);
     }
 
     cartManager.clear();
+  }
+
+  /**
+   * For each lodging cart item, check whether the receiving actor already holds an active or
+   * expired-but-not-yet-reclaimed booking for that exact room — if so, ask New Room vs Extend.
+   * Returns a Map<cartItemId, {mode: 'new'|'extend', existingEntryId}> for items the player chose
+   * to extend (items resolved as 'new', or with no conflict, are simply absent from the map).
+   */
+  static async #resolveLodgingDecisions(items, receivingActorId) {
+    const decisions = new Map();
+    if (!receivingActorId) return decisions;
+
+    for (const item of items.filter(i => i.type === 'lodging')) {
+      const location = game.scenes.get(item.sceneId)?.getFlag(MODULE_ID, FLAGS.LOCATIONS)?.find(r => r.id === item.locationId);
+      const entryId  = item.entryId ?? getTypeEntries(location ?? {}).find(
+        e => e.typeId === LOCATION_TYPE_IDS.INN && (location.typeData?.[e.id]?.lodgings ?? []).some(l => l.id === item.lodgingId)
+      )?.id;
+      const inn = location?.typeData?.[entryId];
+      if (!inn) continue;
+
+      const existing = findActiveBookingForLodging(inn, item.lodgingId, receivingActorId);
+      if (!existing) continue;
+
+      const choice = await promptNewOrExtendLodging(item.lodgingName);
+      decisions.set(item.id, { mode: choice, existingEntryId: existing.id });
+    }
+    return decisions;
   }
 
   static async #recordLedgerEntries(items, actorId, currencies) {
@@ -303,6 +331,7 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
    */
   static #findStockShortfalls(items) {
     const merchantWanted = new Map();
+    const stableWanted   = new Map();
     const lodgingWanted  = new Map();
     for (const item of items) {
       if (item.type === 'merchantItem') {
@@ -310,6 +339,11 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const agg = merchantWanted.get(key) ?? { name: item.itemName, qty: 0, ...item };
         agg.qty += item.quantity ?? 1;
         merchantWanted.set(key, agg);
+      } else if (item.type === 'stableAnimal') {
+        const key = `${item.sceneId}:${item.locationId}:${item.entryId ?? ''}:${item.listingId}`;
+        const agg = stableWanted.get(key) ?? { name: item.itemName, qty: 0, ...item };
+        agg.qty += item.quantity ?? 1;
+        stableWanted.set(key, agg);
       } else if (item.type === 'lodging') {
         const key = `${item.sceneId}:${item.locationId}:${item.entryId ?? ''}:${item.lodgingId}`;
         const agg = lodgingWanted.get(key) ?? { name: item.lodgingName, qty: 0, ...item };
@@ -328,25 +362,42 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (typeof stock === 'number' && w.qty > stock) short.push(w.name);
     }
 
+    for (const w of stableWanted.values()) {
+      const location  = locationsFor(w.sceneId).find(r => r.id === w.locationId);
+      const entryId   = w.entryId ?? getTypeEntries(location ?? {}).find(e => e.typeId === LOCATION_TYPE_IDS.STABLE)?.id;
+      const stock     = location?.typeData?.[entryId]?.stableStock?.find(i => i.id === w.listingId)?.quantity;
+      if (typeof stock === 'number' && w.qty > stock) short.push(w.name);
+    }
+
     for (const w of lodgingWanted.values()) {
       const location = locationsFor(w.sceneId).find(r => r.id === w.locationId);
       const entryId  = w.entryId ?? getTypeEntries(location ?? {}).find(
         e => e.typeId === LOCATION_TYPE_IDS.INN && (location.typeData?.[e.id]?.lodgings ?? []).some(l => l.id === w.lodgingId)
       )?.id;
-      const avail    = location?.typeData?.[entryId]?.lodgings?.find(l => l.id === w.lodgingId)?.availability;
-      if (typeof avail === 'number' && w.qty > avail) short.push(w.name);
+      const inn   = location?.typeData?.[entryId];
+      const avail = inn?.lodgings?.find(l => l.id === w.lodgingId)?.availability;
+      if (typeof avail !== 'number') continue;
+      const shortfall = w.qty - avail;
+      if (shortfall <= 0) continue;
+      // A room already occupied by an actor the acting user could plausibly rebook as receiving actor
+      // (likely extending their own stay, not double-booking) doesn't count against the shortfall.
+      const explainedByOwnBookings = (inn.ledger ?? []).filter(e =>
+        e.lodgingId === w.lodgingId && !e.reclaimed &&
+        (game.user.isGM || game.actors.get(e.actorId)?.testUserPermission(game.user, "OBSERVER"))
+      ).length;
+      if (shortfall > explainedByOwnBookings) short.push(w.name);
     }
 
     return short;
   }
 
   /** After a successful payment, create ledger entries, grant linked items, and fulfill sell items. */
-  static async #processFulfillments(items, actorId, currencies = [], mode = 'loose') {
+  static async #processFulfillments(items, actorId, currencies = [], mode = 'loose', receivingActorId = actorId, lodgingDecisions = new Map()) {
     const { hoursPerDay, daysPerWeek } = getWorldTimeConfig();
     const secondsPerDay  = hoursPerDay * 3600;
     const secondsPerWeek = secondsPerDay * daysPerWeek;
 
-    const actorName = actorId ? (game.actors.get(actorId)?.name ?? '') : '';
+    const receivingActorName = receivingActorId ? (game.actors.get(receivingActorId)?.name ?? '') : '';
 
     // Fulfill sell items actor-side first (remove the sold item) and collect buyback entries to be
     // written into the location flag below, grouped by `${sceneId}:${locationId}`.
@@ -384,7 +435,7 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // buyback caching all share one deepClone + one save per location, so a buy and a sell at the
     // same location in a single checkout can't clobber each other.
     const mutationSceneIds = new Set([
-      ...items.filter(i => i.type === 'lodging' || i.type === 'merchantItem').map(i => i.sceneId),
+      ...items.filter(i => i.type === 'lodging' || i.type === 'merchantItem' || i.type === 'stableAnimal').map(i => i.sceneId),
       ...[...buybackByLocation.values()].map(b => b.sceneId)
     ]);
 
@@ -395,41 +446,28 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const locations = foundry.utils.deepClone(scene.getFlag(MODULE_ID, FLAGS.LOCATIONS) ?? []);
       const dirtyIds  = new Set();
 
-      // Lodging bookings: append ledger entry + decrement availability.
+      // Lodging bookings: create a new booking (ledger entry + availability + storage Area), or
+      // extend an existing one if the player chose to at checkout.
       for (const cartItem of items.filter(i => i.type === 'lodging' && i.sceneId === sceneId)) {
         const location = locations.find(r => r.id === cartItem.locationId);
-        const inn = cartItem.entryId
-          ? location?.typeData?.[cartItem.entryId]
-          : (() => {
-              const e = getTypeEntries(location ?? {}).find(
-                en => en.typeId === LOCATION_TYPE_IDS.INN && (location.typeData?.[en.id]?.lodgings ?? []).some(l => l.id === cartItem.lodgingId)
-              );
-              return e ? location?.typeData?.[e.id] : null;
-            })();
-        if (!inn) continue;
+        const entryId = cartItem.entryId ?? getTypeEntries(location ?? {}).find(
+          e => e.typeId === LOCATION_TYPE_IDS.INN && (location.typeData?.[e.id]?.lodgings ?? []).some(l => l.id === cartItem.lodgingId)
+        )?.id;
+        const inn = location?.typeData?.[entryId];
+        if (!inn || !location) continue;
 
         const durationSeconds = cartItem.unit === 'weeks'
           ? cartItem.duration * secondsPerWeek
           : cartItem.duration * secondsPerDay;
+        const now = game.time.worldTime;
+        const decision = lodgingDecisions.get(cartItem.id);
 
-        const purchasedAt = game.time.worldTime;
-        inn.ledger ??= [];
-        inn.ledger.push({
-          id: foundry.utils.randomID(),
-          lodgingId:       cartItem.lodgingId,
-          lodgingName:     cartItem.lodgingName,
-          beds:            cartItem.beds,
-          actorId:         actorId ?? '',
-          actorName,
-          purchasedAt,
-          durationSeconds,
-          expiresAt: purchasedAt + durationSeconds,
-          reclaimed: false
-        });
-
-        const lodging = (inn.lodgings ?? []).find(l => l.id === cartItem.lodgingId);
-        if (lodging && typeof lodging.availability === 'number') {
-          lodging.availability = Math.max(0, lodging.availability - 1);
+        if (decision?.mode === 'extend') {
+          const existingEntry = inn.ledger?.find(e => e.id === decision.existingEntryId);
+          if (existingEntry) extendLodgingBooking(location, inn, existingEntry, durationSeconds, now);
+        } else {
+          const lodging = (inn.lodgings ?? []).find(l => l.id === cartItem.lodgingId);
+          if (lodging) createNewLodgingBooking(location, inn, lodging, receivingActorId, receivingActorName, durationSeconds, now);
         }
         dirtyIds.add(cartItem.locationId);
       }
@@ -442,6 +480,20 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const invItem  = location?.typeData?.[entryId]?.inventory?.find(i => i.id === cartItem.inventoryItemId);
         if (invItem && typeof invItem.quantity === 'number') {
           invItem.quantity = Math.max(0, invItem.quantity - (cartItem.quantity ?? 1));
+          dirtyIds.add(cartItem.locationId);
+        }
+      }
+
+      // Stable purchases: decrement tracked stock (null quantity = unlimited, left untouched). The
+      // Actor copy itself is created separately, GM-side, after this loop (see below) — this only
+      // adjusts the listing's remaining count.
+      for (const cartItem of items.filter(i => i.type === 'stableAnimal' && i.sceneId === sceneId)) {
+        const location = locations.find(r => r.id === cartItem.locationId);
+        const entryId  = cartItem.entryId
+          ?? getTypeEntries(location ?? {}).find(e => e.typeId === LOCATION_TYPE_IDS.STABLE)?.id;
+        const stockItem = location?.typeData?.[entryId]?.stableStock?.find(i => i.id === cartItem.listingId);
+        if (stockItem && typeof stockItem.quantity === 'number') {
+          stockItem.quantity = Math.max(0, stockItem.quantity - (cartItem.quantity ?? 1));
           dirtyIds.add(cartItem.locationId);
         }
       }
@@ -479,8 +531,8 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
 
-    // Grant linked Foundry items to the purchasing actor
-    const actor = actorId ? game.actors.get(actorId) : null;
+    // Grant linked Foundry items to the receiving actor
+    const actor = receivingActorId ? game.actors.get(receivingActorId) : null;
     if (actor) {
       for (const item of items.filter(i => (i.type === 'menuItem' || i.type === 'merchantItem') && i.itemLinkedId)) {
         const source = await fromUuid(item.itemLinkedId).catch(() => null);
@@ -489,6 +541,22 @@ export class CartApp extends HandlebarsApplicationMixin(ApplicationV2) {
           foundry.utils.setProperty(itemData, 'system.quantity', item.quantity ?? 1);
           await actor.createEmbeddedDocuments('Item', [itemData]);
         }
+      }
+    }
+
+    // Fulfill Stable purchases: create an independent copy of the listed Actor, owned by whoever
+    // owns the receiving actor. Actor.create requires GM-level permission, so this always routes
+    // through the GM the same way other privileged mutations in this module do — payment has
+    // already been settled above, this step only ever creates the copy.
+    if (actor) {
+      for (const si of items.filter(i => i.type === 'stableAnimal')) {
+        const payload = {
+          actorUuid: si.actorUuid, payingActorId: actorId, receivingActorId,
+          sceneId: si.sceneId, locationId: si.locationId, entryId: si.entryId, listingId: si.listingId,
+          quantity: si.quantity ?? 1, userId: game.user.id
+        };
+        if (game.user.isGM) await _handlePurchaseStableAnimal(payload);
+        else game.socket.emit(SOCKET_CHANNEL, { type: SOCKET_TYPES.PURCHASE_STABLE_ANIMAL, payload });
       }
     }
 

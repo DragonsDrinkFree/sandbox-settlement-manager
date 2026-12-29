@@ -30,6 +30,7 @@
             <th class="col-price">cost/day</th>
             <th class="col-auto"><i class="fa-solid fa-link" title="{{localize 'SANDBOX_SETTLEMENT_MANAGER.inn.lodging.autoWeekly'}}"></i></th>
             <th class="col-price">cost/wk</th>
+            <th class="col-auto">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.lodging.storage"}}</th>
             <th class="col-del"></th>
           </tr>
         </thead>
@@ -69,6 +70,15 @@
                 {{/each}}
               </select>
             </td>
+            <td class="col-auto">
+              <button type="button" class="icon lodging-storage-config-btn{{#if this.hasStorageConfig}} is-configured{{/if}}"
+                      data-action="configureLodgingStorage" data-lodging-id="{{this.id}}"
+                      {{#unless ../hasLinkedStorageTemplate}}disabled{{/unless}}
+                      aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.inn.lodging.storage'}}"
+                      data-tooltip="{{#if ../hasLinkedStorageTemplate}}{{localize 'SANDBOX_SETTLEMENT_MANAGER.inn.lodging.storageHint'}}{{else}}{{localize 'SANDBOX_SETTLEMENT_MANAGER.inn.lodging.storageDisabledHint'}}{{/if}}">
+                <i class="fa-solid fa-box{{#if this.hasStorageConfig}}-open{{/if}}"></i>
+              </button>
+            </td>
             <td class="col-del">
               <button type="button" class="icon" data-action="deleteLodging" data-index="{{@index}}"
                       aria-label="Remove">
@@ -78,7 +88,7 @@
           </tr>
           {{else}}
           <tr>
-            <td colspan="7" class="lodging-table-empty">
+            <td colspan="8" class="lodging-table-empty">
               <em>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.noDefaultLodgings"}}</em>
             </td>
           </tr>
@@ -95,6 +105,17 @@
             <option value="daily"{{#if (eq lodgingRefreshCadence "daily")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockDaily"}}</option>
             <option value="weekly"{{#if (eq lodgingRefreshCadence "weekly")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockWeekly"}}</option>
             <option value="monthly"{{#if (eq lodgingRefreshCadence "monthly")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockMonthly"}}</option>
+          </select>
+        </label>
+      </div>
+      <div class="lodging-storage-link-config">
+        <label>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.lodging.linkedStorageTemplate"}}
+          <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.linkedStorageTemplate'}}"></i>
+          <select name="linkedStorageTemplateId">
+            <option value=""{{#unless linkedStorageTemplateId}} selected{{/unless}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.lodging.noLinkedStorageTemplate"}}</option>
+            {{#each storageTemplateOptions}}
+            <option value="{{this.id}}"{{#if this.selected}} selected{{/if}}>{{this.name}}</option>
+            {{/each}}
           </select>
         </label>
       </div>
@@ -173,6 +194,279 @@
                class="bank-fee-input">
         <span>%</span>
       </div>
+    </fieldset>
+    <fieldset class="bank-storage-rental-config">
+      <legend>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.settingsTitle"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.bankStorageRentals'}}"></i></legend>
+      <div class="lodging-storage-link-config">
+        <label>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.linkedStorageTemplate"}}
+          <select name="bankLinkedStorageTemplateId">
+            <option value=""{{#unless bankLinkedStorageTemplateId}} selected{{/unless}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.lodging.noLinkedStorageTemplate"}}</option>
+            {{#each bankStorageTemplateOptions}}
+            <option value="{{this.id}}"{{#if this.selected}} selected{{/if}}>{{this.name}}</option>
+            {{/each}}
+          </select>
+        </label>
+      </div>
+      <table class="storage-rental-option-table">
+        <thead>
+          <tr>
+            <th>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colStorageType"}}</th>
+            <th class="col-pricing">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colPricing"}}</th>
+            <th>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colNaming"}}</th>
+            <th class="col-del"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each storageRentalOptions}}
+          <tr class="storage-rental-option-row" data-option-id="{{this.id}}">
+            <td>
+              <select data-field="storageTypeId"{{#unless ../bankHasLinkedStorageTemplate}} disabled{{/unless}}>
+                <option value="">—</option>
+                {{#each this.storageTypeOptions}}
+                <option value="{{this.id}}"{{#if this.selected}} selected{{/if}}>{{this.name}}</option>
+                {{/each}}
+              </select>
+            </td>
+            <td class="col-pricing">
+              <button type="button" class="storage-rental-pricing-summary" aria-expanded="false"
+                      data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.pricingHint'}}">
+                <span class="pricing-summary-text">{{{this.pricingSummary}}}</span>
+                <i class="fa-solid fa-chevron-down pricing-summary-chevron"></i>
+              </button>
+              <div class="storage-rental-pricing-panel" hidden>
+                <div class="pricing-panel-row">
+                  <span class="pricing-panel-linkslot"></span>
+                  <span class="pricing-panel-label">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colMinPeriod"}}
+                    <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.storageMinPeriod'}}"></i>
+                  </span>
+                  <select data-field="minPeriodUnit" class="pricing-panel-period-select">
+                    {{#each this.minPeriodOptions}}
+                    <option value="{{this.id}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                    {{/each}}
+                  </select>
+                </div>
+                <div class="pricing-panel-row">
+                  <span class="pricing-panel-linkslot"></span>
+                  <span class="pricing-panel-label">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colPricePerDay"}}</span>
+                  {{> ssm-price-input attr="data-field" field="pricePerDay" price=this.pricePerDay currencies=../currencies amountClass="lodging-price-input" selectClass="price-currency-select"}}
+                </div>
+                <div class="pricing-panel-row">
+                  <span class="pricing-panel-linkslot">
+                    <input type="checkbox" data-field="autoWeek" {{#if this.autoWeek}}checked{{/if}} hidden>
+                    <button type="button" class="link-toggle-btn storage-rental-link-week{{#if this.autoWeek}} is-linked{{/if}}"
+                            aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.autoDeriveWeek'}}"
+                            data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.autoDeriveWeek'}}">
+                      <i class="fa-solid fa-link"></i>
+                    </button>
+                  </span>
+                  <span class="pricing-panel-label">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colPricePerWeek"}}</span>
+                  {{> ssm-price-input attr="data-field" field="pricePerWeek" price=this.pricePerWeek currencies=../currencies amountClass="lodging-price-input" selectClass="price-currency-select" locked=this.autoWeek}}
+                </div>
+                <div class="pricing-panel-row">
+                  <span class="pricing-panel-linkslot">
+                    <input type="checkbox" data-field="autoMonth" {{#if this.autoMonth}}checked{{/if}} hidden>
+                    <button type="button" class="link-toggle-btn storage-rental-link-month{{#if this.autoMonth}} is-linked{{/if}}"
+                            aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.autoDeriveMonth'}}"
+                            data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.autoDeriveMonth'}}">
+                      <i class="fa-solid fa-link"></i>
+                    </button>
+                  </span>
+                  <span class="pricing-panel-label">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.colPricePerMonth"}}</span>
+                  {{> ssm-price-input attr="data-field" field="pricePerMonth" price=this.pricePerMonth currencies=../currencies amountClass="lodging-price-input" selectClass="price-currency-select" locked=this.autoMonth}}
+                </div>
+              </div>
+            </td>
+            <td>
+              <input type="text" data-field="namingTemplate" value="{{this.namingTemplate}}"
+                     placeholder="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.namingPlaceholder'}}">
+            </td>
+            <td class="col-del">
+              <button type="button" class="icon" data-action="deleteStorageRentalOption" data-index="{{@index}}" aria-label="Remove">
+                <i class="fa-solid fa-times"></i>
+              </button>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="4" class="lodging-table-empty"><em>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.noOptions"}}</em></td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+      <button type="button" data-action="addStorageRentalOption" class="lodging-add-btn"{{#unless bankHasLinkedStorageTemplate}} disabled{{/unless}}>
+        <i class="fa-solid fa-plus"></i> {{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.addOption"}}
+      </button>
+    </fieldset>
+  </div>
+  {{/if}}
+  {{#if showStorageSection}}
+  <div class="storage-only"{{#unless isStorage}} hidden{{/unless}}>
+    <fieldset class="storage-type-templates">
+      <legend>{{localize "SANDBOX_SETTLEMENT_MANAGER.storage.storageTypesLegend"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.storageTypes'}}"></i></legend>
+      <table class="storage-type-table">
+        <thead>
+          <tr>
+            <th class="col-lname">{{localize "SANDBOX_SETTLEMENT_MANAGER.storage.colName"}}</th>
+            <th class="col-num">{{localize "SANDBOX_SETTLEMENT_MANAGER.storage.colWeightLimit"}}</th>
+            <th class="col-auto">{{localize "SANDBOX_SETTLEMENT_MANAGER.storage.colUnlimited"}}</th>
+            <th>{{localize "SANDBOX_SETTLEMENT_MANAGER.storage.colRetrievalPolicy"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.retrievalPolicy'}}"></i></th>
+            <th class="col-del"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each storageTypes}}
+          <tr class="storage-type-row" data-storage-type-id="{{this.id}}">
+            <td class="col-lname">
+              <input type="text" data-field="name" value="{{this.name}}"
+                     placeholder="{{localize 'SANDBOX_SETTLEMENT_MANAGER.storage.namePlaceholder'}}">
+            </td>
+            <td class="col-num">
+              <input type="number" data-field="weightLimit" value="{{this.weightLimitValue}}" min="0" step="1"
+                     class="lodging-num-input"{{#if this.isUnlimited}} disabled{{/if}}>
+            </td>
+            <td class="col-auto">
+              <input type="checkbox" data-field="isUnlimited"{{#if this.isUnlimited}} checked{{/if}}>
+            </td>
+            <td>
+              <select data-field="retrievalPolicy">
+                {{#each this.policyOptions}}
+                <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                {{/each}}
+              </select>
+            </td>
+            <td class="col-del">
+              <button type="button" class="icon" data-action="deleteStorageType" data-index="{{@index}}"
+                      aria-label="Remove">
+                <i class="fa-solid fa-times"></i>
+              </button>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="5" class="lodging-table-empty">
+              <em>{{localize "SANDBOX_SETTLEMENT_MANAGER.storage.noStorageTypes"}}</em>
+            </td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+      <button type="button" data-action="addStorageType" class="lodging-add-btn">
+        <i class="fa-solid fa-plus"></i> {{localize "SANDBOX_SETTLEMENT_MANAGER.storage.addStorageType"}}
+      </button>
+    </fieldset>
+  </div>
+  {{/if}}
+  {{#if showStableSection}}
+  <div class="stable-only"{{#unless isStable}} hidden{{/unless}}>
+    <div class="naming-templates-toolbar">
+      <button type="button" class="lodging-add-btn" data-action="configureNamingTemplates"
+              data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.namingTemplates'}}">
+        <i class="fa-solid fa-signature"></i> {{localize "SANDBOX_SETTLEMENT_MANAGER.stable.configureNamingTemplates"}}
+      </button>
+      <label class="ssm-contract-type-label">
+        {{localize "SANDBOX_SETTLEMENT_MANAGER.stable.contractTypeLabel"}}
+        <select name="stableContractType">
+          <option value="purchase"{{#if (eq stableContractType "purchase")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.contractTypePurchase"}}</option>
+          <option value="contract"{{#if (eq stableContractType "contract")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.contractTypeContract"}}</option>
+        </select>
+      </label>
+    </div>
+    <fieldset class="stable-stock-templates">
+      <legend>{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.stockLegend"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.stableStock'}}"></i></legend>
+      <div class="merchant-stock-config">
+        <label>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.stockType"}}</label>
+        <select name="stableStockType">
+          <option value="percent"{{#if (eq stableStockType "percent")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.stockTypePercent"}}</option>
+          <option value="x-in-6"{{#if (eq stableStockType "x-in-6")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.stockTypeXin6"}}</option>
+        </select>
+        <label>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockFrequency"}}</label>
+        <select name="stableRestockFrequency">
+          <option value="daily"{{#if (eq stableRestockFrequency "daily")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockDaily"}}</option>
+          <option value="weekly"{{#if (eq stableRestockFrequency "weekly")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockWeekly"}}</option>
+          <option value="monthly"{{#if (eq stableRestockFrequency "monthly")}} selected{{/if}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.restockMonthly"}}</option>
+        </select>
+      </div>
+      {{> ssm-price-var-config prefix="stable" min=stablePriceVarMin max=stablePriceVarMax individual=stablePriceVarIndividual rounding=stablePriceVarRounding}}
+      <div class="stable-drop-zone merchant-drop-zone">
+        <i class="fa-solid fa-horse"></i>
+        <span>{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.dropHint"}}</span>
+      </div>
+      <table class="stable-stock-table">
+        <thead>
+          <tr>
+            <th class="col-auto"></th>
+            <th class="col-naming">{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.colNameOption"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.stableNameOption'}}"></i></th>
+            <th class="col-lname">{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.colName"}}</th>
+            <th class="col-price">{{#if stableIsContract}}{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.contract.colTerms"}}{{else}}{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.colPrice"}}{{/if}}</th>
+            <th class="col-msize">{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.settlementSize"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.merchantSettlementSize'}}"></i></th>
+            <th class="col-mavail">{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.stockAvailability"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.merchantAvailability'}}"></i></th>
+            <th class="col-mformula">{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.stockFormula"}} <i class="fa-solid fa-circle-question ssm-help" data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.help.merchantStockFormula'}}"></i></th>
+            <th class="col-del"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each stableStock}}
+          <tr class="stable-stock-row" data-stock-id="{{this.id}}">
+            <td class="col-auto"><img src="{{this.actorImg}}" class="ssm-cp-item-img" width="20" height="20" alt=""></td>
+            <td class="col-naming">
+              <select data-field="nameOption">
+                {{#each this.nameOptionOptions}}
+                <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                {{/each}}
+              </select>
+            </td>
+            <td class="col-lname">{{this.name}}</td>
+            <td class="col-price">
+              {{#if ../stableIsContract}}
+              <select data-field="contractTerms">
+                {{#each this.contractTermsOptions}}
+                <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                {{/each}}
+              </select>
+              {{else}}
+              {{> ssm-price-input attr="data-field" field="price" price=this.price currencies=../currencies amountClass="lodging-price-input" selectClass="price-currency-select"}}
+              {{/if}}
+            </td>
+            <td class="col-msize">
+              <select data-field="minSettlementSize">
+                <option value=""{{#unless this.minSettlementSize}} selected{{/unless}}>{{localize "SANDBOX_SETTLEMENT_MANAGER.merchant.settlementSizeAll"}}</option>
+                {{#each ../settlementTypes}}
+                <option value="{{this.name}}"{{#if (eq this.name ../minSettlementSize)}} selected{{/if}}>{{this.name}}</option>
+                {{/each}}
+              </select>
+            </td>
+            <td class="col-mavail">
+              {{#if ../isStableXInSix}}
+              <select data-field="stockAvailability" class="ssm-xin6-select">
+                {{#each this.xin6Options}}
+                <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
+                {{/each}}
+              </select>
+              {{else}}
+              <input type="number" data-field="stockAvailability" value="{{this.stockAvailability}}"
+                     min="0" max="100" step="1" class="lodging-num-input">
+              {{/if}}
+            </td>
+            <td class="col-mformula">
+              <input type="text" data-field="stockFormula" value="{{this.stockFormula}}"
+                     placeholder="{{localize 'SANDBOX_SETTLEMENT_MANAGER.merchant.stockFormulaHint'}}">
+            </td>
+            <td class="col-del">
+              <button type="button" class="icon stable-stock-del-btn" data-action="deleteStableStock" data-index="{{@index}}"
+                      aria-label="Remove">
+                <i class="fa-solid fa-times"></i>
+              </button>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="8" class="lodging-table-empty">
+              <em>{{localize "SANDBOX_SETTLEMENT_MANAGER.stable.noStock"}}</em>
+            </td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
     </fieldset>
   </div>
   {{/if}}

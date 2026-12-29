@@ -1,13 +1,39 @@
-import { MODULE_ID, SETTINGS, LOCATION_TYPE_IDS, CORE_LOCATION_TYPES } from "../constants.js";
+import { MODULE_ID, SETTINGS, LOCATION_TYPE_IDS, CORE_LOCATION_TYPES, LOCAL_STORAGE_LINK_ID } from "../constants.js";
 import { CourseEditApp } from "../canvas/inn/course-edit-app.js";
 import { getWorldTimeConfig } from "../time/world-time.js";
 import { readItemName, readItemPrice } from "../utils/item-utils.js";
-import { costInStandard, getStandardCurrency } from "../utils/currency-utils.js";
+import { getCurrencyContext, costInStandard, getStandardCurrency } from "../utils/currency-utils.js";
 import { MerchantSortDialog } from "./merchant-sort-dialog.js";
 import { CompendiumItemPickerApp } from "./compendium-item-picker-app.js";
-import { rollMerchantRestock } from "../canvas/location-data.js";
+import { rollStockAvailability } from "../canvas/location-data.js";
+import { NamingTemplatesListApp } from "./naming-templates-list.js";
+import { LodgingStorageConfigApp } from "./lodging-storage-config-app.js";
+import { LOAN_PERIOD_DAYS } from "../utils/loan-utils.js";
+import { resolveRentalPricing, availablePeriodUnits } from "../utils/rental-utils.js";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+
+/** Multiplier a linked month price applies to the effective weekly rate (a month is 30/7 weeks). */
+const MONTH_PER_WEEK = LOAN_PERIOD_DAYS.month / LOAN_PERIOD_DAYS.week;
+
+/**
+ * Condensed "1gp / 7gp / 30gp" label for a Storage Rental Option's collapsed Pricing cell, as HTML
+ * so each tier can be styled on its own — tiers below the minimum rental period are struck through,
+ * since Min Period lives inside the (collapsed) panel and would otherwise be invisible on the row.
+ *
+ * Shared by _prepareContext and the live rewrite in #wireStorageRentalLinks so the two can't drift.
+ * `segments` is [{ unit, amount, abbr }, …] in day → week → month order.
+ */
+function pricingSummaryHTML(segments, minPeriodUnit) {
+  const available = availablePeriodUnits(minPeriodUnit);
+  const esc = foundry.utils.escapeHTML;
+  // Trim trailing zeros so a whole-number rate reads "1gp", not "1.00gp".
+  const fmt = (n) => String(Math.round(((n ?? 0) + Number.EPSILON) * 100) / 100);
+  return segments.map(s => {
+    const cls = available.includes(s.unit) ? "pricing-summary-seg" : "pricing-summary-seg is-unavailable";
+    return `<span class="${cls}">${esc(fmt(s.amount))}${esc(s.abbr ?? "")}</span>`;
+  }).join('<span class="pricing-summary-sep">/</span>');
+}
 
 /** Reorder a merchant inventory by an ordered sort spec `[{ key, dir }, …]`. Returns a new array. */
 function sortMerchantInventory(inventory, spec, currencies) {
@@ -35,6 +61,9 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _lodgings = [];
   _menu = { courses: [] };
   _templateInventory = [];
+  _storageTypes = [];
+  _stableStock = [];
+  _namingTemplates = [];
   _merchantTab = "inventory";
   _purchasingProfile = [];
   _stockType = null;        // tracks merchantStockType <select> across re-renders
@@ -43,15 +72,29 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _priceVarMax = null;
   _priceVarIndividual = null;
   _priceVarRounding = null;
+  _stableStockType = null;        // tracks stableStockType <select> across re-renders — separate from Merchant's
+  _stableRestockFrequency = null; // tracks stableRestockFrequency <select> across re-renders
+  _stableContractType = null;     // tracks stableContractType <select> ("purchase" | "contract") across re-renders
+  _stablePriceVarMin = null;         // tracks Stable's own price-variation config across re-renders
+  _stablePriceVarMax = null;
+  _stablePriceVarIndividual = null;
+  _stablePriceVarRounding = null;
   _lodgingPriceVarMin = null;  // inn lodging price-variation config (survives add-lodging/add-course re-renders)
   _lodgingPriceVarMax = null;
   _lodgingPriceVarIndividual = null;
   _lodgingPriceVarRounding = null;
   _lodgingRefreshCadence = null;
-  _inventorySort = [{ key: "itemType", dir: "asc" }, { key: "itemName", dir: "asc" }]; // last-used merchant inventory sort spec
+  _linkedStorageTemplateId = null; // tracks the linkedStorageTemplateId <select> across re-renders
+  _bankLinkedStorageTemplateId = null; // tracks the Bank's own linkedStorageTemplateId <select> across re-renders
+  _storageRentalOptions = [];
+  _openPricingPanels = new Set(); // option ids whose Pricing panel is expanded (survives re-renders)
+  _inventorySort =[{ key: "itemType", dir: "asc" }, { key: "itemName", dir: "asc" }]; // last-used merchant inventory sort spec
   _locationMode = false;   // true when editing a single location entry instead of a shared template
   _locationName = "";      // owning location's name (location mode, for the title)
   _entryBase    = null;    // deep clone of the original location entry — runtime fields preserved on save
+  _localStorageEntry = null; // { id, storageTypes } for this location's own un-templated Storage entry, if any (location mode only)
+  _allSubTypes = null;     // caller's live unsaved working copy of every template, if opened from LocationTypeConfigApp (read-only)
+  _onCoursesChanged = null; // optional (courses: Array) => Promise — persist courses immediately, independent of this app's own outer save
 
   constructor(subType, options = {}) {
     super(options);
@@ -76,6 +119,7 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       addLodging:                 SubTypeEditApp.#onAddLodging,
       deleteLodging:              SubTypeEditApp.#onDeleteLodging,
+      configureLodgingStorage:    SubTypeEditApp.#onConfigureLodgingStorage,
       addCourse:                  SubTypeEditApp.#onAddCourse,
       editCourse:                 SubTypeEditApp.#onEditCourse,
       deleteCourse:               SubTypeEditApp.#onDeleteCourse,
@@ -83,6 +127,12 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       importFromRollTable:        SubTypeEditApp.#onImportFromRollTable,
       addTemplateInventoryItem:   SubTypeEditApp.#onAddTemplateInventoryItem,
       deleteTemplateInventoryItem: SubTypeEditApp.#onDeleteTemplateInventoryItem,
+      addStorageType:             SubTypeEditApp.#onAddStorageType,
+      deleteStorageType:          SubTypeEditApp.#onDeleteStorageType,
+      deleteStableStock:          SubTypeEditApp.#onDeleteStableStock,
+      configureNamingTemplates:   SubTypeEditApp.#onConfigureNamingTemplates,
+      addStorageRentalOption:     SubTypeEditApp.#onAddStorageRentalOption,
+      deleteStorageRentalOption:  SubTypeEditApp.#onDeleteStorageRentalOption,
       sortInventory:              SubTypeEditApp.#onSortInventory,
       importFromCompendium:       SubTypeEditApp.#onImportFromCompendium,
       switchMerchantTab:          SubTypeEditApp.#onSwitchMerchantTab,
@@ -97,14 +147,27 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     footer: { template: "templates/generic/form-footer.hbs" }
   };
 
-  static async open(subType = {}, typeId = null) {
+  static async open(subType = {}, typeId = null, { allSubTypes = null, onCoursesChanged = null } = {}) {
     return new Promise(resolve => {
       const app = new SubTypeEditApp(foundry.utils.deepClone(subType));
       app._typeId             = typeId;
+      app._allSubTypes        = allSubTypes;
+      app._onCoursesChanged   = onCoursesChanged;
       app._lodgings           = foundry.utils.deepClone(subType.typeData?.lodgings ?? []);
       app._menu               = foundry.utils.deepClone(subType.typeData?.menu ?? { courses: [] });
       app._templateInventory  = foundry.utils.deepClone(subType.typeData?.merchant?.inventory ?? []);
       app._purchasingProfile  = foundry.utils.deepClone(subType.typeData?.merchant?.purchasingProfile ?? []);
+      app._storageTypes       = foundry.utils.deepClone(subType.typeData?.storage?.storageTypes ?? []);
+      app._storageRentalOptions = foundry.utils.deepClone(subType.typeData?.bank?.storageRentalOptions ?? []);
+      app._stableStock        = foundry.utils.deepClone(subType.typeData?.stable?.stableStock ?? []);
+      app._namingTemplates    = foundry.utils.deepClone(subType.typeData?.stable?.namingTemplates ?? []);
+      app._stableStockType         = subType.typeData?.stable?.stockType        ?? null;
+      app._stableRestockFrequency  = subType.typeData?.stable?.restockFrequency ?? null;
+      app._stableContractType      = subType.typeData?.stable?.contractType     ?? null;
+      app._stablePriceVarMin        = subType.typeData?.stable?.priceVarMin        ?? null;
+      app._stablePriceVarMax        = subType.typeData?.stable?.priceVarMax        ?? null;
+      app._stablePriceVarIndividual = subType.typeData?.stable?.priceVarIndividual ?? null;
+      app._stablePriceVarRounding   = subType.typeData?.stable?.priceVarRounding   ?? null;
       app._resolve  = resolve;
       app.render(true);
     });
@@ -118,7 +181,7 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
    * ledger, deposits, loans, _templateValues). The caller persists the result to the scene flag.
    * Resolves with the updated entry, or null if cancelled.
    */
-  static async openForEntry(typeId, entryData = {}, { locationName = "" } = {}) {
+  static async openForEntry(typeId, entryData = {}, { locationName = "", localStorageEntry = null, onCoursesChanged = null } = {}) {
     // Build a synthetic subType whose typeData mirrors the template shape _prepareContext expects,
     // so the merchant/bank display logic works unchanged.
     const syntheticTypeData = {};
@@ -126,11 +189,24 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       syntheticTypeData.bank = {
         doesExchange:    entryData.doesExchange ?? false,
         exchangeFee:     entryData.exchangeFee  ?? 0,
-        depositSettings: entryData.depositSettings ?? {}
+        depositSettings: entryData.depositSettings ?? {},
+        linkedStorageTemplateId: entryData.linkedStorageTemplateId ?? null,
+        storageRentalOptions:    entryData.storageRentalOptions ?? []
       };
     }
     if (typeId === LOCATION_TYPE_IDS.MERCHANT) {
       syntheticTypeData.merchant = { stockType: entryData.stockType, restockFrequency: entryData.restockFrequency };
+    }
+    if (typeId === LOCATION_TYPE_IDS.STORAGE) {
+      syntheticTypeData.storage = { storageTypes: entryData.storageTypes ?? [] };
+    }
+    if (typeId === LOCATION_TYPE_IDS.STABLE) {
+      syntheticTypeData.stable = {
+        stableStock: entryData.stableStock ?? [],
+        stockType: entryData.stockType, restockFrequency: entryData.restockFrequency,
+        contractType: entryData.contractType,
+        namingTemplates: entryData.namingTemplates ?? []
+      };
     }
     return new Promise(resolve => {
       const app = new SubTypeEditApp({ name: locationName, typeData: syntheticTypeData });
@@ -138,35 +214,65 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       app._locationMode      = true;
       app._locationName      = locationName;
       app._entryBase         = foundry.utils.deepClone(entryData);
+      app._localStorageEntry = localStorageEntry;
+      app._onCoursesChanged  = onCoursesChanged;
       // Working arrays loaded from the ENTRY shape (inventory/lodgings/etc. live at the entry root).
       app._lodgings          = foundry.utils.deepClone(entryData.lodgings ?? []);
       app._menu              = foundry.utils.deepClone(entryData.menu ?? { courses: [] });
       app._templateInventory = foundry.utils.deepClone(entryData.inventory ?? []);
       app._purchasingProfile = foundry.utils.deepClone(entryData.purchasingProfile ?? []);
+      app._storageTypes      = foundry.utils.deepClone(entryData.storageTypes ?? []);
+      app._stableStock       = foundry.utils.deepClone(entryData.stableStock ?? []);
+      app._namingTemplates   = foundry.utils.deepClone(entryData.namingTemplates ?? []);
       app._stockType         = entryData.stockType ?? null;
       app._restockFrequency  = entryData.restockFrequency ?? null;
       app._priceVarMin        = entryData.priceVarMin        ?? null;
       app._priceVarMax        = entryData.priceVarMax        ?? null;
       app._priceVarIndividual = entryData.priceVarIndividual ?? null;
       app._priceVarRounding   = entryData.priceVarRounding   ?? null;
+      app._stableStockType         = entryData.stockType ?? null;
+      app._stableRestockFrequency  = entryData.restockFrequency ?? null;
+      app._stableContractType      = entryData.contractType ?? null;
+      app._stablePriceVarMin        = entryData.priceVarMin        ?? null;
+      app._stablePriceVarMax        = entryData.priceVarMax        ?? null;
+      app._stablePriceVarIndividual = entryData.priceVarIndividual ?? null;
+      app._stablePriceVarRounding   = entryData.priceVarRounding   ?? null;
       app._lodgingPriceVarMin        = entryData.lodgingPriceVarMin        ?? null;
       app._lodgingPriceVarMax        = entryData.lodgingPriceVarMax        ?? null;
       app._lodgingPriceVarIndividual = entryData.lodgingPriceVarIndividual ?? null;
       app._lodgingPriceVarRounding   = entryData.lodgingPriceVarRounding   ?? null;
       app._lodgingRefreshCadence     = entryData.lodgingRefreshCadence     ?? null;
+      app._linkedStorageTemplateId   = entryData.linkedStorageTemplateId  ?? null;
+      app._bankLinkedStorageTemplateId = entryData.linkedStorageTemplateId ?? null;
+      app._storageRentalOptions        = foundry.utils.deepClone(entryData.storageRentalOptions ?? []);
       app._resolve = resolve;
       app.render(true);
     });
   }
 
+  /**
+   * All templates across every core type — the caller's live unsaved working copy when opened from
+   * LocationTypeConfigApp's still-open Add/Edit batch, else falls back to the persisted setting.
+   * Never mutated here. Without this, a template added earlier in the same unsaved session (e.g. a
+   * new Storage template) would be invisible to a sibling template's dropdowns until the whole batch
+   * was saved and the editor reopened.
+   */
+  #getAllSubTypes() {
+    return this._allSubTypes ?? game.settings.get(MODULE_ID, SETTINGS.LOCATION_TYPES) ?? {};
+  }
+
   async _prepareContext(options) {
     const isInn             = this._typeId === LOCATION_TYPE_IDS.INN;
     const isMerchant        = this._typeId === LOCATION_TYPE_IDS.MERCHANT;
-    const isBank            = this._typeId === LOCATION_TYPE_IDS.BANK;
+    const isBank             = this._typeId === LOCATION_TYPE_IDS.BANK;
+    const isStorage          = this._typeId === LOCATION_TYPE_IDS.STORAGE;
+    const isStable           = this._typeId === LOCATION_TYPE_IDS.STABLE;
     const showTypeSelect    = !this._typeId;
     const showInnSections     = isInn || showTypeSelect;
     const showMerchantSection = isMerchant || showTypeSelect;
     const showBankSection     = isBank || showTypeSelect;
+    const showStorageSection  = isStorage || showTypeSelect;
+    const showStableSection   = isStable || showTypeSelect;
     const merchantData     = this._subType.typeData?.merchant ?? {};
     const stockType        = this._stockType        ?? merchantData.stockType        ?? "percent";
     const restockFrequency = this._restockFrequency ?? merchantData.restockFrequency ?? "weekly";
@@ -175,18 +281,54 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const priceVarMax        = this._priceVarMax        ?? merchantData.priceVarMax        ?? 0;
     const priceVarIndividual = this._priceVarIndividual ?? merchantData.priceVarIndividual ?? false;
     const priceVarRounding   = this._priceVarRounding   ?? merchantData.priceVarRounding   ?? "same";
+    const stableTypeData        = this._subType.typeData?.stable ?? {};
+    const stableStockType        = this._stableStockType        ?? stableTypeData.stockType        ?? "percent";
+    const stableRestockFrequency = this._stableRestockFrequency ?? stableTypeData.restockFrequency ?? "weekly";
+    const stableContractType     = this._stableContractType     ?? stableTypeData.contractType     ?? "purchase";
+    const stableIsContract       = stableContractType === "contract";
+    const isStableXInSix         = stableStockType === "x-in-6";
+    const stablePriceVarMin        = this._stablePriceVarMin        ?? stableTypeData.priceVarMin        ?? 0;
+    const stablePriceVarMax        = this._stablePriceVarMax        ?? stableTypeData.priceVarMax        ?? 0;
+    const stablePriceVarIndividual = this._stablePriceVarIndividual ?? stableTypeData.priceVarIndividual ?? false;
+    const stablePriceVarRounding   = this._stablePriceVarRounding   ?? stableTypeData.priceVarRounding   ?? "same";
     const innData = this._subType.typeData ?? {};
     const lodgingPriceVarMin        = this._lodgingPriceVarMin        ?? innData.lodgingPriceVarMin        ?? 0;
     const lodgingPriceVarMax        = this._lodgingPriceVarMax        ?? innData.lodgingPriceVarMax        ?? 0;
     const lodgingPriceVarIndividual = this._lodgingPriceVarIndividual ?? innData.lodgingPriceVarIndividual ?? false;
     const lodgingPriceVarRounding   = this._lodgingPriceVarRounding   ?? innData.lodgingPriceVarRounding   ?? "same";
     const lodgingRefreshCadence     = this._lodgingRefreshCadence     ?? innData.lodgingRefreshCadence     ?? "weekly";
+    const linkedStorageTemplateId   = this._linkedStorageTemplateId   ?? innData.linkedStorageTemplateId   ?? "";
+    const storageTemplates = this.#getAllSubTypes().storage ?? [];
+    const storageTemplateOptions = storageTemplates.map(t => ({ id: t.id, name: t.name, selected: t.id === linkedStorageTemplateId }));
+    const hasLinkedStorageTemplate = !!linkedStorageTemplateId;
+
+    const bankLinkedStorageTemplateId = this._bankLinkedStorageTemplateId ?? this._subType.typeData?.bank?.linkedStorageTemplateId ?? "";
+    const bankStorageTemplateOptions = storageTemplates.map(t => ({ id: t.id, name: t.name, selected: t.id === bankLinkedStorageTemplateId }));
+    const bankHasLinkedStorageTemplate = !!bankLinkedStorageTemplateId;
+    const bankLinkedStorageTypes = bankLinkedStorageTemplateId === LOCAL_STORAGE_LINK_ID
+      ? (this._localStorageEntry?.storageTypes ?? [])
+      : (storageTemplates.find(t => t.id === bankLinkedStorageTemplateId)?.typeData?.storage?.storageTypes ?? []);
+
+    // "Local Template" — this location's own un-templated Storage entry, offered only in location
+    // mode and only when one actually exists on this location. See findLocalStorageEntry.
+    if (this._localStorageEntry) {
+      const localOption = {
+        id: LOCAL_STORAGE_LINK_ID,
+        name: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.lodging.localStorageTemplate")
+      };
+      storageTemplateOptions.push({ ...localOption, selected: linkedStorageTemplateId === LOCAL_STORAGE_LINK_ID });
+      bankStorageTemplateOptions.push({ ...localOption, selected: bankLinkedStorageTemplateId === LOCAL_STORAGE_LINK_ID });
+    }
+
+    const settlementTypes = game.settings.get(MODULE_ID, SETTINGS.SETTLEMENT_TYPES) ?? [];
 
     let lodgings = [];
     let currencies = [];
     let courses = [];
     let templateInventory = [];
-    if (showInnSections || showMerchantSection || showBankSection) {
+    let storageRentalOptions = [];
+    let stableStock = [];
+    if (showInnSections || showMerchantSection || showBankSection || showStableSection) {
       const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
       currencies = currencyConfig.currencies ?? [];
       const defaultCurrencyId = getStandardCurrency(currencies)?.id ?? "";
@@ -195,7 +337,8 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
           ...l,
           autoWeekly:   !l.pricePerWeek,
           pricePerDay:  l.pricePerDay  ?? { currencyId: defaultCurrencyId, amount: 0 },
-          pricePerWeek: l.pricePerWeek ?? { currencyId: defaultCurrencyId, amount: 0 }
+          pricePerWeek: l.pricePerWeek ?? { currencyId: defaultCurrencyId, amount: 0 },
+          hasStorageConfig: !!l.storageConfig?.storageTypeId
         }));
         courses = (this._menu.courses ?? []).map((c, i) => ({
           name:      c.name,
@@ -225,8 +368,82 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
           return entry;
         }));
       }
+      if (showBankSection) {
+        storageRentalOptions = this._storageRentalOptions.map(o => {
+          // Resolved so options saved before day/week/month pricing still render a sensible row.
+          const pricing = resolveRentalPricing(o);
+          const withDefaultCurrency = (p) => ({ currencyId: p.currencyId || defaultCurrencyId, amount: p.amount ?? 0 });
+          const abbrOf = (cid) => currencies.find(c => c.id === (cid || defaultCurrencyId))?.abbreviation ?? "";
+          const prices = {
+            day:   withDefaultCurrency(pricing.day),
+            week:  withDefaultCurrency(pricing.week),
+            month: withDefaultCurrency(pricing.month)
+          };
+          return {
+            id: o.id,
+            // A null week/month price means "auto-derive" (same convention as the Inn's
+            // pricePerWeek); the resolved value is still shown, just locked.
+            autoWeek:  !o.pricePerWeek,
+            autoMonth: !o.pricePerMonth,
+            pricePerDay:   prices.day,
+            pricePerWeek:  prices.week,
+            pricePerMonth: prices.month,
+            pricingSummary: pricingSummaryHTML(
+              ["day", "week", "month"].map(u => ({ unit: u, amount: prices[u].amount, abbr: abbrOf(prices[u].currencyId) })),
+              pricing.minPeriodUnit
+            ),
+            namingTemplate: o.namingTemplate ?? "",
+            storageTypeOptions: bankLinkedStorageTypes.map(st => ({ id: st.id, name: st.name, selected: st.id === o.storageTypeId })),
+            minPeriodOptions: ["day", "week", "month"].map(u => ({
+              id: u,
+              label: game.i18n.localize(`SANDBOX_SETTLEMENT_MANAGER.bank.loans.period.${u}`),
+              selected: pricing.minPeriodUnit === u
+            }))
+          };
+        });
+      }
+      if (showStableSection) {
+        const nameOptionBase = [{
+          value: "prompt",
+          label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.stable.nameOptionPrompt")
+        }, ...this._namingTemplates.map(t => ({ value: t.id, label: t.name }))];
+        const contractTermsBase = ["wages", "treasure", "both"].map(v => ({
+          value: v, label: game.i18n.localize(`SANDBOX_SETTLEMENT_MANAGER.stable.contract.terms.${v}`)
+        }));
+        stableStock = this._stableStock.map(s => {
+          const entry = {
+            ...s,
+            price: s.price ?? { currencyId: defaultCurrencyId, amount: 0 },
+            contractTerms: s.contractTerms ?? "wages",
+            contractTermsOptions: contractTermsBase.map(o => ({ ...o, selected: (s.contractTerms ?? "wages") === o.value })),
+            nameOptionOptions: nameOptionBase.map(o => ({ ...o, selected: (s.nameOption ?? "prompt") === o.value }))
+          };
+          if (isStableXInSix) {
+            const v   = parseInt(s.stockAvailability);
+            const cur = (Number.isInteger(v) && v >= 1 && v <= 6) ? v : 6;
+            entry.xin6Options = [1, 2, 3, 4, 5, 6].map(n => ({
+              value: n,
+              label: game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.merchant.xInSixOption", { n }),
+              selected: n === cur
+            }));
+          }
+          return entry;
+        });
+      }
     }
-    const settlementTypes = game.settings.get(MODULE_ID, SETTINGS.SETTLEMENT_TYPES) ?? [];
+    let storageTypes = [];
+    if (showStorageSection) {
+      storageTypes = this._storageTypes.map(st => ({
+        ...st,
+        isUnlimited: st.weightLimit === null || st.weightLimit === undefined,
+        weightLimitValue: (st.weightLimit === null || st.weightLimit === undefined) ? "" : st.weightLimit,
+        policyOptions: [
+          { value: "depositorOnly", label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.policyDepositorOnly"), selected: (st.retrievalPolicy ?? "depositorOnly") === "depositorOnly" },
+          { value: "anyone",        label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.policyAnyone"),        selected: st.retrievalPolicy === "anyone" }
+        ]
+      }));
+    }
+
     const bankData     = this._subType.typeData?.bank ?? {};
 
     const rawTypes = game.system.documentTypes?.Item ?? [];
@@ -246,18 +463,24 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isInn,
       isMerchant,
       isBank,
+      isStorage,
+      isStable,
       showTypeSelect,
       showInnSections,
       showMerchantSection,
       showBankSection,
+      showStorageSection,
+      showStableSection,
       bankData,
-      showTypeSpecificSections: showInnSections || showMerchantSection || showBankSection,
+      showTypeSpecificSections: showInnSections || showMerchantSection || showBankSection || showStorageSection || showStableSection,
       coreTypes: CORE_LOCATION_TYPES,
       selectedType: this._selectedType,
       lodgings,
       currencies,
       courses,
       templateInventory,
+      storageTypes,
+      stableStock,
       settlementTypes,
       stockType,
       restockFrequency,
@@ -266,11 +489,27 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       priceVarMax,
       priceVarIndividual,
       priceVarRounding,
+      stableStockType,
+      stableRestockFrequency,
+      stableContractType,
+      stableIsContract,
+      isStableXInSix,
+      stablePriceVarMin,
+      stablePriceVarMax,
+      stablePriceVarIndividual,
+      stablePriceVarRounding,
       lodgingPriceVarMin,
       lodgingPriceVarMax,
       lodgingPriceVarIndividual,
       lodgingPriceVarRounding,
       lodgingRefreshCadence,
+      linkedStorageTemplateId,
+      storageTemplateOptions,
+      hasLinkedStorageTemplate,
+      bankLinkedStorageTemplateId,
+      bankStorageTemplateOptions,
+      bankHasLinkedStorageTemplate,
+      storageRentalOptions,
       merchantTab: this._merchantTab,
       purchasingProfile: this._purchasingProfile.map(r => ({
         ...r,
@@ -290,13 +529,48 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.element.querySelector('[name="name"]')?.focus();
     if (!this._typeId) this.#wireTypeSelect();
     this.#wireWeeklyLinks();
+    this.#wireStorageRentalLinks();
     this.#wireMerchantDragDrop();
+    this.#wireStableDragDrop();
+    this.#wireStorageUnlimitedToggles();
 
     // Switching stock type swaps the Availability field (number ↔ X-in-6 dropdown), so re-render.
     this.element.querySelector('[name="merchantStockType"]')?.addEventListener('change', () => {
       this.#syncSubTypeName();
       this.#syncLodgingsFromDOM();
       this.#syncTemplateInventoryFromDOM();
+      this.#syncStorageTypesFromDOM();
+      this.#syncStorageRentalOptionsFromDOM();
+      this.render({ parts: ["form"] });
+    });
+
+    // Same idea for Stable's own stock type — independent of Merchant's.
+    this.element.querySelector('[name="stableStockType"]')?.addEventListener('change', () => {
+      this.#syncSubTypeName();
+      this.#syncStableStockFromDOM();
+      this.render({ parts: ["form"] });
+    });
+
+    // Switching Contract Type swaps the per-listing price column ↔ contract-terms dropdown, so re-render.
+    this.element.querySelector('[name="stableContractType"]')?.addEventListener('change', () => {
+      this.#syncSubTypeName();
+      this.#syncStableStockFromDOM();
+      this.render({ parts: ["form"] });
+    });
+
+    // Changing the linked Storage template enables/disables every row's Storage config button and
+    // repopulates its Storage Type options, so re-render.
+    this.element.querySelector('[name="linkedStorageTemplateId"]')?.addEventListener('change', () => {
+      this.#syncSubTypeName();
+      this.#syncLodgingsFromDOM();
+      this.render({ parts: ["form"] });
+    });
+
+    // Same idea for the Bank's own linked Storage template — repopulates every Storage Rental
+    // Option row's Storage Type dropdown.
+    this.element.querySelector('[name="bankLinkedStorageTemplateId"]')?.addEventListener('change', () => {
+      this.#syncSubTypeName();
+      this.#syncStorageRentalOptionsFromDOM();
       this.render({ parts: ["form"] });
     });
   }
@@ -307,13 +581,28 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const innSection      = this.element.querySelector('.inn-only');
     const merchantSection = this.element.querySelector('.merchant-only');
     const bankSection     = this.element.querySelector('.bank-only');
+    const storageSection  = this.element.querySelector('.storage-only');
+    const stableSection   = this.element.querySelector('.stable-only');
     const toggle = () => {
       if (innSection)      innSection.hidden      = (sel.value !== LOCATION_TYPE_IDS.INN);
       if (merchantSection) merchantSection.hidden = (sel.value !== LOCATION_TYPE_IDS.MERCHANT);
       if (bankSection)     bankSection.hidden     = (sel.value !== LOCATION_TYPE_IDS.BANK);
+      if (storageSection)  storageSection.hidden  = (sel.value !== LOCATION_TYPE_IDS.STORAGE);
+      if (stableSection)   stableSection.hidden   = (sel.value !== LOCATION_TYPE_IDS.STABLE);
     };
     sel.addEventListener('change', toggle);
     toggle();
+  }
+
+  #wireStorageUnlimitedToggles() {
+    this.element.querySelectorAll('.storage-type-row').forEach(row => {
+      const checkbox   = row.querySelector('[data-field="isUnlimited"]');
+      const limitInput = row.querySelector('[data-field="weightLimit"]');
+      if (!checkbox || !limitInput) return;
+      const apply = () => { limitInput.disabled = checkbox.checked; };
+      apply();
+      checkbox.addEventListener('change', apply);
+    });
   }
 
   #wireWeeklyLinks() {
@@ -414,6 +703,147 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
   }
 
+  #syncStorageTypesFromDOM() {
+    const rows = this.element?.querySelectorAll('.storage-type-row') ?? [];
+    if (!rows.length && this._storageTypes.length) return;
+    const byId = new Map(this._storageTypes.map(st => [st.id, st]));
+    this._storageTypes = [...rows].map(row => {
+      const id        = row.dataset.storageTypeId || foundry.utils.randomID();
+      const unlimited = !!row.querySelector('[data-field="isUnlimited"]')?.checked;
+      const rawLimit  = row.querySelector('[data-field="weightLimit"]')?.value;
+      return {
+        ...(byId.get(id) ?? {}),
+        id,
+        name:            (row.querySelector('[data-field="name"]')?.value ?? "").trim(),
+        weightLimit:     unlimited ? null : (parseFloat(rawLimit) || 0),
+        retrievalPolicy: row.querySelector('[data-field="retrievalPolicy"]')?.value ?? "depositorOnly"
+      };
+    });
+  }
+
+  /**
+   * The Storage Rental Options rows' collapsible Pricing cell: the expand/collapse toggle, the
+   * chain-link toggles, and the condensed summary label.
+   *
+   * Derivation cascades — a linked week follows the day price, and a linked month follows the
+   * *effective* week (its manual value if unlinked, otherwise the day-derived one), so a weekly
+   * discount carries into the month instead of being ignored. Multipliers come from the fixed
+   * LOAN_PERIOD_DAYS ladder that periodSecondsFor uses for the rental's duration; deriving from the
+   * world's daysPerWeek instead would let price and duration disagree.
+   */
+  #wireStorageRentalLinks() {
+    this.element.querySelectorAll('.storage-rental-option-row').forEach(row => {
+      const dayAmt   = row.querySelector('[data-field="pricePerDayAmount"]');
+      const dayCurr  = row.querySelector('[data-field="pricePerDayCurrencyId"]');
+      const wkBox    = row.querySelector('[data-field="autoWeek"]');
+      const wkBtn    = row.querySelector('.storage-rental-link-week');
+      const wkAmt    = row.querySelector('[data-field="pricePerWeekAmount"]');
+      const wkCurr   = row.querySelector('[data-field="pricePerWeekCurrencyId"]');
+      const mnBox    = row.querySelector('[data-field="autoMonth"]');
+      const mnBtn    = row.querySelector('.storage-rental-link-month');
+      const mnAmt    = row.querySelector('[data-field="pricePerMonthAmount"]');
+      const mnCurr   = row.querySelector('[data-field="pricePerMonthCurrencyId"]');
+      const minSel   = row.querySelector('[data-field="minPeriodUnit"]');
+      const summary  = row.querySelector('.storage-rental-pricing-summary');
+      const panel    = row.querySelector('.storage-rental-pricing-panel');
+      const summaryText = row.querySelector('.pricing-summary-text');
+
+      const num  = (el) => parseFloat(el?.value) || 0;
+      // The denomination abbreviation is exactly what ssm-price-input renders as the option label.
+      const abbr = (sel) => sel?.selectedOptions?.[0]?.textContent ?? "";
+
+      const recompute = () => {
+        const wkLinked = !!wkBox?.checked;
+        const mnLinked = !!mnBox?.checked;
+
+        wkBtn?.classList.toggle('is-linked', wkLinked);
+        mnBtn?.classList.toggle('is-linked', mnLinked);
+        if (wkAmt)  wkAmt.readOnly  = wkLinked;
+        if (wkCurr) wkCurr.disabled = wkLinked;
+        if (mnAmt)  mnAmt.readOnly  = mnLinked;
+        if (mnCurr) mnCurr.disabled = mnLinked;
+
+        // Week first — the month derives from its result, not from the day price directly.
+        const weekBase = wkLinked ? num(dayAmt) * LOAN_PERIOD_DAYS.week : num(wkAmt);
+        if (wkLinked) {
+          if (wkAmt)             wkAmt.value  = weekBase.toFixed(2);
+          if (wkCurr && dayCurr) wkCurr.value = dayCurr.value;
+        }
+        if (mnLinked) {
+          if (mnAmt)            mnAmt.value  = (weekBase * MONTH_PER_WEEK).toFixed(2);
+          if (mnCurr && wkCurr) mnCurr.value = wkCurr.value;
+        }
+
+        if (summaryText) {
+          summaryText.innerHTML = pricingSummaryHTML([
+            { unit: "day",   amount: num(dayAmt), abbr: abbr(dayCurr) },
+            { unit: "week",  amount: num(wkAmt),  abbr: abbr(wkCurr)  },
+            { unit: "month", amount: num(mnAmt),  abbr: abbr(mnCurr)  }
+          ], minSel?.value ?? "day");
+        }
+      };
+
+      recompute();
+
+      for (const [box, btn] of [[wkBox, wkBtn], [mnBox, mnBtn]]) {
+        btn?.addEventListener('click', () => {
+          if (box) box.checked = !box.checked;
+          recompute();
+        });
+      }
+      // The week amount/currency feed the month, so they need listeners too — not just the day's.
+      dayAmt?.addEventListener('input',   recompute);
+      wkAmt?.addEventListener('input',    recompute);
+      mnAmt?.addEventListener('input',    recompute);
+      dayCurr?.addEventListener('change', recompute);
+      wkCurr?.addEventListener('change',  recompute);
+      mnCurr?.addEventListener('change',  recompute);
+      minSel?.addEventListener('change',  recompute);
+
+      const optionId = row.dataset.optionId;
+      const applyOpen = () => {
+        const open = this._openPricingPanels.has(optionId);
+        if (panel)   panel.hidden = !open;
+        summary?.setAttribute('aria-expanded', String(open));
+      };
+      applyOpen();
+      summary?.addEventListener('click', () => {
+        if (this._openPricingPanels.has(optionId)) this._openPricingPanels.delete(optionId);
+        else this._openPricingPanels.add(optionId);
+        applyOpen();
+      });
+    });
+  }
+
+  #syncStorageRentalOptionsFromDOM() {
+    const rows = this.element?.querySelectorAll('.storage-rental-option-row') ?? [];
+    if (!rows.length && this._storageRentalOptions.length) return;
+    const byId = new Map(this._storageRentalOptions.map(o => [o.id, o]));
+    this._storageRentalOptions = [...rows].map(row => {
+      const id = row.dataset.optionId || foundry.utils.randomID();
+      const val = (f) => row.querySelector(`[data-field="${f}"]`)?.value;
+      const autoWeek  = !!row.querySelector('[data-field="autoWeek"]')?.checked;
+      const autoMonth = !!row.querySelector('[data-field="autoMonth"]')?.checked;
+      const dayCurrencyId = val("pricePerDayCurrencyId") ?? "";
+      const priceOf = (field) => ({
+        currencyId: val(`${field}CurrencyId`) ?? dayCurrencyId,
+        amount:     parseFloat(val(`${field}Amount`)) || 0
+      });
+      return {
+        ...(byId.get(id) ?? {}),
+        id,
+        storageTypeId:  val("storageTypeId") || null,
+        pricePerDay:    { currencyId: dayCurrencyId, amount: parseFloat(val("pricePerDayAmount")) || 0 },
+        // null means auto-derive — never persist the derived value, or unlinking the day price
+        // later would leave a stale hardcoded rate behind.
+        pricePerWeek:   autoWeek  ? null : priceOf("pricePerWeek"),
+        pricePerMonth:  autoMonth ? null : priceOf("pricePerMonth"),
+        minPeriodUnit:  val("minPeriodUnit") ?? "day",
+        namingTemplate: (val("namingTemplate") ?? "").trim()
+      };
+    });
+  }
+
   /** Build a template inventory entry from an Item document. */
   #makeInventoryEntry(item, currencies) {
     return {
@@ -447,13 +877,14 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       try { data = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
       if (data?.type !== 'Item' && data?.type !== 'Folder') return;
 
-      const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-      const currencies = currencyConfig.currencies ?? [];
+      const { currencies } = getCurrencyContext();
 
       // Capture current DOM state before re-rendering.
       this.#syncSubTypeName();
       this.#syncLodgingsFromDOM();
       this.#syncTemplateInventoryFromDOM();
+      this.#syncStorageTypesFromDOM();
+      this.#syncStorageRentalOptionsFromDOM();
 
       if (data.type === 'Item') {
         const item = await fromUuid(data.uuid).catch(() => null);
@@ -481,6 +912,80 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
   }
 
+  /**
+   * A dragged-in Actor becomes one Stable listing. Only name/image/uuid are captured here — price
+   * defaults to 0 and is set afterward via the row's own price input, exactly like a fresh Merchant
+   * inventory row defaults before the GM sets its price.
+   */
+  #wireStableDragDrop() {
+    const dropZone = this.element.querySelector('.stable-drop-zone');
+    if (!dropZone) return;
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('dragenter', () => dropZone.classList.add('drag-over'));
+    dropZone.addEventListener('drop', async e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      let data;
+      try { data = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+      if (data?.type !== 'Actor') return;
+
+      const actor = await fromUuid(data.uuid).catch(() => null);
+      if (!actor) return;
+
+      const { currencies } = getCurrencyContext();
+      const defaultCurrencyId = getStandardCurrency(currencies)?.id ?? "";
+
+      // Capture current DOM state before re-rendering.
+      this.#syncSubTypeName();
+      this.#syncStableStockFromDOM();
+
+      this._stableStock.push({
+        id: foundry.utils.randomID(),
+        name: actor.name,
+        actorUuid: actor.uuid,
+        actorImg: actor.img,
+        price: { currencyId: defaultCurrencyId, amount: 0 },
+        contractTerms: "wages",
+        minSettlementSize: "",
+        stockAvailability: 100,
+        stockFormula: "",
+        nameOption: "prompt"
+      });
+      this.render({ parts: ['form'] });
+    });
+  }
+
+  /** Rebuild _stableStock from the DOM — name/actorUuid/actorImg are carried through unedited from
+   *  the existing-by-id record (they're the source Actor's own identity, not editable), same as
+   *  Storage Type rows preserve link metadata across a sync. */
+  #syncStableStockFromDOM() {
+    const rows = this.element?.querySelectorAll('.stable-stock-row') ?? [];
+    const byId = new Map(this._stableStock.map(s => [s.id, s]));
+    this._stableStock = [...rows].map(row => {
+      const id = row.dataset.stockId;
+      const existing = byId.get(id);
+      if (!existing) return null;
+      // In Contract mode the price inputs aren't in the DOM — carry the stored price through
+      // untouched rather than zeroing it.
+      const priceAmtEl = row.querySelector('[data-field="priceAmount"]');
+      return {
+        ...existing,
+        price: priceAmtEl
+          ? {
+              currencyId: row.querySelector('[data-field="priceCurrencyId"]')?.value ?? existing.price?.currencyId ?? "",
+              amount: parseFloat(priceAmtEl.value) || 0
+            }
+          : (existing.price ?? { currencyId: "", amount: 0 }),
+        contractTerms:    row.querySelector('[data-field="contractTerms"]')?.value ?? existing.contractTerms ?? "wages",
+        minSettlementSize: (row.querySelector('[data-field="minSettlementSize"]')?.value ?? "").trim(),
+        stockAvailability: parseFloat(row.querySelector('[data-field="stockAvailability"]')?.value) || 100,
+        stockFormula:     (row.querySelector('[data-field="stockFormula"]')?.value ?? "").trim(),
+        nameOption:       row.querySelector('[data-field="nameOption"]')?.value ?? "prompt"
+      };
+    }).filter(Boolean);
+  }
+
   #syncSubTypeName() {
     this._subType.name = this.element.querySelector('[name="name"]')?.value ?? this._subType.name;
     // Preserve the chosen template type across re-renders (add-template flow only).
@@ -493,6 +998,14 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st) this._stockType = st;
     const rf = this.element?.querySelector('[name="merchantRestockFrequency"]')?.value;
     if (rf) this._restockFrequency = rf;
+    // Preserve the stable stock config + contract type across re-renders (their selects trigger
+    // full re-renders — the contract-type select swaps the per-listing price/terms column).
+    const sst = this.element?.querySelector('[name="stableStockType"]')?.value;
+    if (sst) this._stableStockType = sst;
+    const srf = this.element?.querySelector('[name="stableRestockFrequency"]')?.value;
+    if (srf) this._stableRestockFrequency = srf;
+    const sct = this.element?.querySelector('[name="stableContractType"]')?.value;
+    if (sct) this._stableContractType = sct;
     // Preserve price-variation config (these inputs leave the DOM on the purchasing tab).
     const pvMin = this.element?.querySelector('[name="merchantPriceVarMin"]');
     if (pvMin) this._priceVarMin = parseFloat(pvMin.value) || 0;
@@ -513,13 +1026,16 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (lvRnd) this._lodgingPriceVarRounding = lvRnd.value;
     const lvCad = this.element?.querySelector('[name="lodgingRefreshCadence"]');
     if (lvCad) this._lodgingRefreshCadence = lvCad.value;
+    const lst = this.element?.querySelector('[name="linkedStorageTemplateId"]');
+    if (lst) this._linkedStorageTemplateId = lst.value || null;
+    const blst = this.element?.querySelector('[name="bankLinkedStorageTemplateId"]');
+    if (blst) this._bankLinkedStorageTemplateId = blst.value || null;
   }
 
   static #onAddLodging() {
     this.#syncSubTypeName();
     this.#syncLodgingsFromDOM();
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
     const defaultCurrencyId = getStandardCurrency(currencies)?.id ?? "";
     this._lodgings.push({
       id:           foundry.utils.randomID(),
@@ -540,12 +1056,48 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ["form"] });
   }
 
+  static async #onConfigureLodgingStorage(event, target) {
+    this.#syncSubTypeName();
+    this.#syncLodgingsFromDOM();
+    const lodgingId = target.dataset.lodgingId;
+    const lodging = this._lodgings.find(l => l.id === lodgingId);
+    if (!lodging) return;
+    let storageTypes;
+    if (this._linkedStorageTemplateId === LOCAL_STORAGE_LINK_ID) {
+      storageTypes = this._localStorageEntry?.storageTypes ?? [];
+    } else {
+      const storageTemplates = this.#getAllSubTypes().storage ?? [];
+      storageTypes = storageTemplates.find(t => t.id === this._linkedStorageTemplateId)?.typeData?.storage?.storageTypes ?? [];
+    }
+    const result = await LodgingStorageConfigApp.open(lodging, storageTypes);
+    if (!result) return; // cancelled
+    lodging.storageConfig = result;
+    this.render({ parts: ["form"] });
+  }
+
+  /**
+   * Persist the current course list immediately via the caller-supplied onCoursesChanged callback
+   * (if any), independent of this app's own outer save. This is a background persist the GM didn't
+   * explicitly trigger with a click, so a failure has to be surfaced — silence would leave them with
+   * no way to know the course wasn't actually saved.
+   */
+  async #persistCoursesNow() {
+    if (!this._onCoursesChanged) return;
+    try {
+      await this._onCoursesChanged(foundry.utils.deepClone(this._menu.courses));
+    } catch (err) {
+      console.error(`${MODULE_ID} | Failed to save course immediately`, err);
+      ui.notifications.error(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.course.saveFailed"));
+    }
+  }
+
   static async #onAddCourse() {
     this.#syncSubTypeName();
     this.#syncLodgingsFromDOM();
     const result = await CourseEditApp.open({});
     if (!result) return;
     this._menu.courses.push(result);
+    await this.#persistCoursesNow();
     this.render({ parts: ["form"] });
   }
 
@@ -558,23 +1110,25 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const result = await CourseEditApp.open(existing);
     if (!result) return;
     this._menu.courses[index] = result;
+    await this.#persistCoursesNow();
     this.render({ parts: ["form"] });
   }
 
-  static #onDeleteCourse(event, target) {
+  static async #onDeleteCourse(event, target) {
     this.#syncSubTypeName();
     this.#syncLodgingsFromDOM();
     const index = parseInt(target.dataset.courseIndex);
     this._menu.courses.splice(index, 1);
+    await this.#persistCoursesNow();
     this.render({ parts: ["form"] });
   }
 
   static async #onCopyCoursesFromTemplate() {
     this.#syncSubTypeName();
     this.#syncLodgingsFromDOM();
-    const allTypes = game.settings.get(MODULE_ID, SETTINGS.LOCATION_TYPES) ?? {};
+    const allTypes = this.#getAllSubTypes();
     const sourceTypes = (allTypes.inn ?? []).filter(t =>
-      t.id !== this._typeId &&
+      t.id !== this._subType.id &&
       (t.typeData?.menu?.courses?.length ?? 0) > 0
     );
     if (!sourceTypes.length) {
@@ -657,8 +1211,7 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#syncSubTypeName();
     this.#syncLodgingsFromDOM();
     this.#syncTemplateInventoryFromDOM();
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
     const defaultCurrencyId = getStandardCurrency(currencies)?.id ?? "";
     this._templateInventory.push({
       id:                foundry.utils.randomID(),
@@ -679,6 +1232,85 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#syncTemplateInventoryFromDOM();
     const index = parseInt(target.dataset.index);
     this._templateInventory.splice(index, 1);
+    this.render({ parts: ["form"] });
+  }
+
+  static #onAddStorageType() {
+    this.#syncSubTypeName();
+    this.#syncStorageTypesFromDOM();
+    this._storageTypes.push({
+      id:              foundry.utils.randomID(),
+      name:            "",
+      weightLimit:     0,
+      retrievalPolicy: "depositorOnly"
+    });
+    this.render({ parts: ["form"] });
+  }
+
+  static #onDeleteStorageType(event, target) {
+    this.#syncSubTypeName();
+    this.#syncStorageTypesFromDOM();
+    const index = parseInt(target.dataset.index);
+    this._storageTypes.splice(index, 1);
+    this.render({ parts: ["form"] });
+  }
+
+  static #onDeleteStableStock(event, target) {
+    this.#syncSubTypeName();
+    this.#syncStableStockFromDOM();
+    const index = parseInt(target.dataset.index);
+    this._stableStock.splice(index, 1);
+    this.render({ parts: ["form"] });
+  }
+
+  /**
+   * Opens the standalone Naming Templates list window (NamingTemplatesListApp) scoped to this
+   * Stable, handing it the current working array and taking back whatever it resolves with (the
+   * list window always resolves its live state on close, there's no separate cancel — see
+   * naming-templates-list.js). Any stock row pointing at a template the GM deleted there falls back
+   * to Prompt, rather than an orphaned id.
+   */
+  static async #onConfigureNamingTemplates() {
+    this.#syncSubTypeName();
+    this.#syncStableStockFromDOM();
+    const before = new Set(this._namingTemplates.map(t => t.id));
+    const updated = await NamingTemplatesListApp.open(this._namingTemplates);
+    this._namingTemplates = updated;
+    const after = new Set(updated.map(t => t.id));
+    const removedIds = [...before].filter(id => !after.has(id));
+    if (removedIds.length) {
+      for (const s of this._stableStock) {
+        if (removedIds.includes(s.nameOption)) s.nameOption = "prompt";
+      }
+    }
+    this.render({ parts: ["form"] });
+  }
+
+  static #onAddStorageRentalOption() {
+    this.#syncSubTypeName();
+    this.#syncStorageRentalOptionsFromDOM();
+    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
+    const defaultCurrencyId = getStandardCurrency(currencyConfig.currencies ?? [])?.id ?? "";
+    const id = foundry.utils.randomID();
+    this._storageRentalOptions.push({
+      id,
+      storageTypeId:  null,
+      pricePerDay:    { currencyId: defaultCurrencyId, amount: 0 },
+      pricePerWeek:   null,   // auto-derive from the day price until unlinked
+      pricePerMonth:  null,
+      minPeriodUnit:  "day",
+      namingTemplate: ""
+    });
+    this._openPricingPanels.add(id); // a brand-new option has nothing set yet — open it to be filled in
+    this.render({ parts: ["form"] });
+  }
+
+  static #onDeleteStorageRentalOption(event, target) {
+    this.#syncSubTypeName();
+    this.#syncStorageRentalOptionsFromDOM();
+    const index = parseInt(target.dataset.index);
+    const [removed] = this._storageRentalOptions.splice(index, 1);
+    if (removed) this._openPricingPanels.delete(removed.id);
     this.render({ parts: ["form"] });
   }
 
@@ -785,11 +1417,15 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const depositFee         = Math.max(0, Math.min(100, parseFloat(formData.object.bankDepositFee) || 0));
       const minDepositDays     = Math.max(0, parseInt(formData.object.bankMinDepositDays) || 0);
       const earlyWithdrawalFee = Math.max(0, Math.min(100, parseFloat(formData.object.bankEarlyWithdrawalFee) || 0));
+      const linkedStorageTemplateId = form.querySelector('[name="bankLinkedStorageTemplateId"]')?.value || null;
+      this.#syncStorageRentalOptionsFromDOM();
       result.typeData = {
         bank: {
           doesExchange,
           exchangeFee,
-          depositSettings: { global: depositGlobal, depositFee, minDepositDays, earlyWithdrawalFee }
+          depositSettings: { global: depositGlobal, depositFee, minDepositDays, earlyWithdrawalFee },
+          linkedStorageTemplateId,
+          storageRentalOptions: this._storageRentalOptions.filter(o => o.storageTypeId)
         }
       };
     }
@@ -799,6 +1435,18 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const pv = this.#readPriceVarFromForm(form);
       this.#syncTemplateInventoryFromDOM();
       result.typeData = { merchant: { stockType, restockFrequency, ...pv, inventory: this._templateInventory, purchasingProfile: this._purchasingProfile } };
+    }
+    if (typeId === LOCATION_TYPE_IDS.STORAGE) {
+      this.#syncStorageTypesFromDOM();
+      result.typeData = { storage: { storageTypes: this._storageTypes.filter(st => st.name) } };
+    }
+    if (typeId === LOCATION_TYPE_IDS.STABLE) {
+      const stockType        = (formData.object.stableStockType        ?? "percent");
+      const restockFrequency = (formData.object.stableRestockFrequency ?? "weekly");
+      const contractType     = (formData.object.stableContractType     ?? "purchase");
+      const pv = this.#readPriceVarFromForm(form, "stable", "stable");
+      this.#syncStableStockFromDOM();
+      result.typeData = { stable: { stockType, restockFrequency, contractType, ...pv, stableStock: this._stableStock, namingTemplates: this._namingTemplates } };
     }
     result._templateTypeId = typeId;
 
@@ -835,12 +1483,14 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #readLodgingConfigFromForm(form) {
     const pv = this.#readPriceVarFromForm(form, "lodging", "lodging");
     const cadenceEl = form.querySelector('[name="lodgingRefreshCadence"]');
+    const linkEl = form.querySelector('[name="linkedStorageTemplateId"]');
     return {
       lodgingPriceVarMin:        pv.priceVarMin,
       lodgingPriceVarMax:        pv.priceVarMax,
       lodgingPriceVarIndividual: pv.priceVarIndividual,
       lodgingPriceVarRounding:   pv.priceVarRounding,
-      lodgingRefreshCadence:     cadenceEl ? cadenceEl.value : (this._lodgingRefreshCadence ?? "weekly")
+      lodgingRefreshCadence:     cadenceEl ? cadenceEl.value : (this._lodgingRefreshCadence ?? "weekly"),
+      linkedStorageTemplateId:   (linkEl ? linkEl.value : this._linkedStorageTemplateId) || null
     };
   }
 
@@ -864,7 +1514,15 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const depositFee         = Math.max(0, Math.min(100, parseFloat(formData.object.bankDepositFee) || 0));
       const minDepositDays     = Math.max(0, parseInt(formData.object.bankMinDepositDays) || 0);
       const earlyWithdrawalFee = Math.max(0, Math.min(100, parseFloat(formData.object.bankEarlyWithdrawalFee) || 0));
-      result = { ...base, doesExchange, exchangeFee, depositSettings: { global: depositGlobal, depositFee, minDepositDays, earlyWithdrawalFee } };
+      const linkEl = form.querySelector('[name="bankLinkedStorageTemplateId"]');
+      this.#syncStorageRentalOptionsFromDOM();
+      result = {
+        ...base,
+        doesExchange, exchangeFee,
+        depositSettings: { global: depositGlobal, depositFee, minDepositDays, earlyWithdrawalFee },
+        linkedStorageTemplateId: (linkEl ? linkEl.value : this._bankLinkedStorageTemplateId) || null,
+        storageRentalOptions: this._storageRentalOptions.filter(o => o.storageTypeId)
+      };
     } else if (typeId === LOCATION_TYPE_IDS.MERCHANT) {
       const stockType        = (formData.object.merchantStockType        ?? "percent");
       const restockFrequency = (formData.object.merchantRestockFrequency ?? "weekly");
@@ -881,9 +1539,31 @@ export class SubTypeEditApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return Number(old.stockAvailability ?? 100) !== Number(it.stockAvailability ?? 100)
             || (old.stockFormula ?? "").trim() !== (it.stockFormula ?? "").trim();
       });
-      await rollMerchantRestock(toRoll, stockType);
+      await rollStockAvailability(toRoll, stockType);
 
       result = { ...base, stockType, restockFrequency, ...pv, inventory: this._templateInventory, purchasingProfile: this._purchasingProfile };
+    } else if (typeId === LOCATION_TYPE_IDS.STORAGE) {
+      this.#syncStorageTypesFromDOM();
+      result = { ...base, storageTypes: this._storageTypes.filter(st => st.name) };
+    } else if (typeId === LOCATION_TYPE_IDS.STABLE) {
+      const stockType        = (formData.object.stableStockType        ?? "percent");
+      const restockFrequency = (formData.object.stableRestockFrequency ?? "weekly");
+      const contractType     = (formData.object.stableContractType     ?? "purchase");
+      const pv = this.#readPriceVarFromForm(form, "stable", "stable");
+      this.#syncStableStockFromDOM();
+
+      // Same immediate-roll-on-change treatment Merchant gets: new/changed listings don't sit at ∞
+      // until the next timed restock.
+      const oldById = new Map((this._entryBase?.stableStock ?? []).map(it => [it.id, it]));
+      const toRoll = this._stableStock.filter(it => {
+        const old = oldById.get(it.id);
+        if (!old || it.quantity === undefined) return true;
+        return Number(old.stockAvailability ?? 100) !== Number(it.stockAvailability ?? 100)
+            || (old.stockFormula ?? "").trim() !== (it.stockFormula ?? "").trim();
+      });
+      await rollStockAvailability(toRoll, stockType);
+
+      result = { ...base, stockType, restockFrequency, contractType, ...pv, stableStock: this._stableStock, namingTemplates: this._namingTemplates };
     }
 
     const resolve = this._resolve;

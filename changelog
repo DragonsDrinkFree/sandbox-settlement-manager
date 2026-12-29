@@ -1,7 +1,33 @@
-# v1.0
+# v1.1.1
+## Minor
+- Minor fix to Item Settings to make sure they scroll/expand when content is too large for the display window.
+# v1.1.0
+## Major
+- Added Stables for handling pet/hireling purchases/rentals.
+- New "Contract Manager" added to canvas bar that tracks active hirelings, and payment statues.
+# v1.0.3
+## Minor
+- course menu now scrollable for case of large menu's.
+- Fixed save issue that could accidently create situations where information in templates might not be saved when the GM believes it should have been.
+# v1.0.2
+## Minor
+- Added WWN v13 preset
+- made an adjustment to bank Storage rentals: Created secondary dropdown to split selecting storage type and storage period(day/week/month). Better accomedates large storage lists.
+# v1.0.1
+## Minor
+- Resolved bug that was preventing local storage templates from being configured fully for inns/banks
+- Resolved a bug that was preventing template inn/storage combos from deploying smoothly(required reconfiguration on location creation).
+
+# v1.0.0
 ## Major
 - Price variations for merchants (Buying and selling)
 - Price variation/refresh added to Inns
+- Storage template Type added.
+- "Cart" for purchases now allows for choosing who receives a purchased item.
+- Storage Template rentals added to banks
+- Storage template ties to rented room.
+- Moved "Mark As Settlement" to Dedicated "Sandbox" tab, this will become standard for all DDF Sandbox Modules.
+
 
 # v0.9.1
 ## Minor

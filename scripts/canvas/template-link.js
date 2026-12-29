@@ -10,10 +10,13 @@
 
 /** Template-authored field lists per linked record type (runtime-only fields excluded). */
 export const TEMPLATE_FIELDS = {
-  lodging:      ["name", "beds", "availability", "pricePerDay", "pricePerWeek", "autoWeekly"],
+  lodging:      ["name", "beds", "availability", "pricePerDay", "pricePerWeek", "autoWeekly", "storageConfig"],
   course:       ["name", "mode", "price", "drawCount", "drawCountMin", "drawCountMax", "refreshCadence", "items", "pool", "priceVarMin", "priceVarMax", "priceVarIndividual", "priceVarRounding"],
   merchantItem: ["name", "itemId", "minSettlementSize", "stockAvailability", "stockFormula", "price"],
-  bank:         ["doesExchange", "exchangeFee", "depositSettings"]
+  bank:         ["doesExchange", "exchangeFee", "depositSettings"],
+  storageType:  ["name", "weightLimit", "retrievalPolicy"],
+  storageRentalOption: ["storageTypeId", "pricePerDay", "pricePerWeek", "pricePerMonth", "minPeriodUnit", "namingTemplate"],
+  stableAnimal: ["name", "actorUuid", "actorImg", "price", "minSettlementSize", "stockAvailability", "stockFormula", "nameOption", "contractTerms"]
 };
 
 /** Order-agnostic deep equality for primitives, arrays, and plain objects. */
@@ -63,12 +66,6 @@ export function isOverridden(instance, fields) {
 /** Reset the instance's template-authored fields to the template and refresh its snapshot. */
 export function restoreFields(instance, templateItem, fields) {
   for (const f of fields) instance[f] = foundry.utils.deepClone(templateItem?.[f] ?? null);
-  instance._templateValues = snapshot(templateItem, fields);
-  return instance;
-}
-
-/** Refresh the snapshot to the current template without touching instance field values. */
-export function refreshSnapshot(instance, templateItem, fields) {
   instance._templateValues = snapshot(templateItem, fields);
   return instance;
 }

@@ -106,24 +106,24 @@
                   aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.location.addType'}}">
             <i class="fa-solid fa-plus"></i>
           </button>
-          <div class="type-picker-dropdown location-type-picker-dropdown">
-            <input type="text" class="type-picker-filter"
+          <div class="ssm-type-picker-dropdown location-type-picker-dropdown">
+            <input type="text" class="ssm-type-picker-filter"
                    placeholder="{{localize 'SANDBOX_SETTLEMENT_MANAGER.location.filterTypes'}}">
-            <ul class="type-picker-list">
+            <ul class="ssm-type-picker-list">
               {{#each selectedLocation.pickerGroups}}
-              <li class="picker-group">
+              <li class="ssm-picker-group">
                 {{#if this.typeItselfAvailable}}
-                <button type="button" class="picker-item picker-type-item"
+                <button type="button" class="ssm-picker-item picker-type-item"
                         data-type-id="{{this.typeId}}" data-sub-type-id="">
                   <i class="{{this.icon}}" inert></i> {{this.name}}
                 </button>
                 {{else}}
-                <span class="picker-group-label">
+                <span class="ssm-picker-group-label">
                   <i class="{{this.icon}}" inert></i> {{this.name}}
                 </span>
                 {{/if}}
                 {{#each this.subTypes}}
-                <button type="button" class="picker-item picker-subtype-item"
+                <button type="button" class="ssm-picker-item ssm-picker-subtype-item"
                         data-type-id="{{../typeId}}" data-sub-type-id="{{this.id}}">
                   <i class="fa-solid fa-turn-down-right" inert></i> {{this.name}}
                 </button>
@@ -143,6 +143,13 @@
         {{#if selectedLocation.hasMerchantTemplate}}
         <button type="button" class="icon" data-action="restoreFromMerchantTemplate"
                 aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.merchant.restore.buttonLabel'}}">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+        {{/if}}
+        {{#if selectedLocation.hasBankTemplate}}
+        <button type="button" class="icon" data-action="resetBankSettings"
+                aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.resetToTemplate'}}"
+                data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.resetToTemplate'}}">
           <i class="fa-solid fa-rotate-left"></i>
         </button>
         {{/if}}
@@ -216,6 +223,7 @@
               <tr>
                 <th class="col-character">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colCharacter"}}</th>
                 <th class="col-lodging">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colLodging"}}</th>
+                <th class="col-storage-area">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colStorageArea"}}</th>
                 <th class="col-beds ssm-col-right">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colBeds"}}</th>
                 <th class="col-time ssm-col-right">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colTimeRemaining"}}</th>
                 {{#if this.innData.isGM}}<th class="ssm-col-action"></th>{{/if}}
@@ -226,6 +234,7 @@
               <tr class="inn-ledger-row{{#if this.isExpired}} expired{{/if}}">
                 <td class="col-character">{{this.actorName}}</td>
                 <td class="col-lodging">{{this.lodgingName}}</td>
+                <td class="col-storage-area">{{this.storageAreaName}}</td>
                 <td class="col-beds ssm-col-right">{{this.beds}}</td>
                 <td class="col-time ssm-col-right">{{this.timeRemainingLabel}}</td>
                 {{#if ../innData.isGM}}
@@ -243,7 +252,7 @@
               </tr>
               {{else}}
               <tr>
-                <td class="ssm-empty" colspan="5"><em>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.noBookings"}}</em></td>
+                <td class="ssm-empty" colspan="6"><em>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.noBookings"}}</em></td>
               </tr>
               {{/each}}
             </tbody>
@@ -257,7 +266,6 @@
           <table class="inn-lodging-table ssm-table">
             <thead>
               <tr>
-                {{#if this.innData.isGM}}<th class="ssm-col-controls"></th>{{/if}}
                 <th class="col-name">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colName"}}</th>
                 <th class="col-beds ssm-col-right">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colBeds"}}</th>
                 {{#if this.innData.isGM}}<th class="col-avail ssm-col-right">{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.table.colAvail"}}</th>{{/if}}
@@ -269,18 +277,6 @@
             <tbody>
               {{#each this.innData.lodgings}}
               <tr class="inn-lodging-row{{#if this.overridden}} is-overridden{{/if}}">
-                {{#if ../innData.isGM}}
-                <td class="ssm-col-controls">
-                  <button type="button" class="icon lodging-ctrl-btn" data-action="editLodging" data-lodging-id="{{this.id}}"
-                          aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.location.edit'}}">
-                    <i class="fa-solid fa-pen-to-square"></i>
-                  </button>
-                  <button type="button" class="icon lodging-ctrl-btn" data-action="deleteLodging" data-lodging-id="{{this.id}}"
-                          aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.location.delete'}}">
-                    <i class="fa-solid fa-trash"></i>
-                  </button>
-                </td>
-                {{/if}}
                 <td class="col-name">{{this.name}}</td>
                 <td class="col-beds ssm-col-right">{{this.beds}}</td>
                 {{#if ../innData.isGM}}<td class="col-avail ssm-col-right">{{this.availabilityDisplay}}</td>{{/if}}
@@ -295,7 +291,7 @@
               </tr>
               {{else}}
               <tr>
-                <td class="ssm-empty" colspan="7"><em>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.noLodgings"}}</em></td>
+                <td class="ssm-empty" colspan="6"><em>{{localize "SANDBOX_SETTLEMENT_MANAGER.inn.noLodgings"}}</em></td>
               </tr>
               {{/each}}
             </tbody>
@@ -510,14 +506,13 @@
               <i class="fa-solid fa-pen-to-square"></i>
             </span>
             {{/if}}
-            <button type="button" data-action="editLocationEntry" class="ssm-settings-btn">
-              <i class="fa-solid fa-gear"></i> {{localize "SANDBOX_SETTLEMENT_MANAGER.location.editEntry"}}
+            {{!-- Reset-to-template lives in the location header row here, beside the name, the
+                  same as the Inn's and Merchant's. --}}
+            <button type="button" class="icon" data-action="editLocationEntry"
+                    aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.location.editEntry'}}"
+                    data-tooltip="{{localize 'SANDBOX_SETTLEMENT_MANAGER.location.editEntry'}}">
+              <i class="fa-solid fa-gear"></i>
             </button>
-            {{#if this.bankData.hasTemplate}}
-            <button type="button" data-action="resetBankSettings" class="ssm-settings-reset-btn ssm-settings-btn">
-              <i class="fa-solid fa-rotate-left"></i> {{localize "SANDBOX_SETTLEMENT_MANAGER.bank.resetToTemplate"}}
-            </button>
-            {{/if}}
           </div>
           {{/if}}
         </div>
@@ -683,7 +678,72 @@
           {{/if}}
           {{/if}}
         </fieldset>
+
+        <fieldset class="ssm-bank-section ssm-bank-rentals">
+          <legend>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.title"}}</legend>
+          {{#if this.bankData.selectedActorId}}
+          <div class="ssm-rental-gm-bar">
+            <button type="button" data-action="rentStorage" class="ssm-rental-rent-btn"{{#unless this.bankData.hasStorageRentalOptions}} disabled{{/unless}}>
+              <i class="fa-solid fa-box"></i> {{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.rentButton"}}
+            </button>
+          </div>
+          {{#if this.bankData.processedRentals.length}}
+          <ul class="ssm-rentals-list">
+            {{#each this.bankData.processedRentals}}
+            <li class="ssm-rental-entry{{#if this.isDelinquent}} ssm-rental-delinquent{{else}} ssm-rental-active{{/if}}" data-rental-id="{{this.id}}">
+              {{#unless this.isDelinquent}}
+              <div class="ssm-rental-terms">
+                <span class="ssm-rental-area-name">{{this.areaName}}</span>
+                <span class="ssm-rental-storage-type">({{this.storageTypeName}})</span>
+                <span class="ssm-rental-fee">{{this.feeLabel}}</span>
+                <span class="ssm-rental-paid-through">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.paidThrough"}}: {{this.paidThroughLabel}}</span>
+              </div>
+              <div class="ssm-rental-actions">
+                <button type="button" data-action="extendStorageRental" data-rental-id="{{this.id}}" class="ssm-rental-extend-btn">
+                  {{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.extend"}}
+                </button>
+                {{#if ../bankData.isGM}}
+                <button type="button" class="icon ssm-rental-cancel-btn" data-action="cancelStorageRental" data-rental-id="{{this.id}}" aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.cancel'}}">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
+                {{/if}}
+              </div>
+              {{else}}
+              <div class="ssm-rental-terms">
+                <span class="ssm-rental-badge">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.delinquentBadge"}}</span>
+                <span class="ssm-rental-area-name">{{this.areaName}}</span>
+                <span class="ssm-rental-storage-type">({{this.storageTypeName}})</span>
+                <span class="ssm-rental-owed-label">{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.owed"}}:</span>
+                <span class="ssm-rental-owed">{{this.owedLabel}}</span>
+                {{#if ../bankData.isGM}}
+                <span class="ssm-rental-gm-actions">
+                  <button type="button" class="icon ssm-rental-cancel-btn" data-action="cancelStorageRental" data-rental-id="{{this.id}}" aria-label="{{localize 'SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.clearTitle'}}">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </span>
+                {{/if}}
+              </div>
+              <div class="ssm-rental-pay-form">
+                <div class="ssm-rental-pay-actions">
+                  <button type="button" data-action="payOffStorageRent" data-rental-id="{{this.id}}" class="ssm-rental-payoff-btn">
+                    {{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.payOff"}}
+                  </button>
+                </div>
+              </div>
+              {{/unless}}
+            </li>
+            {{/each}}
+          </ul>
+          {{else}}
+          <p class="ssm-bank-placeholder"><em>{{localize "SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.noRentals"}}</em></p>
+          {{/if}}
+          {{/if}}
+        </fieldset>
       </div>
+      {{else if this.isStorage}}
+      {{> ssm-storage-tab this.storageData}}
+      {{else if this.isStable}}
+      {{> ssm-stable-tab this.stableData}}
       {{else}}
       <p class="notification info">{{localize "SANDBOX_SETTLEMENT_MANAGER.location.noDetailView"}}</p>
       {{/if}}

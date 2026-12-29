@@ -1,25 +1,32 @@
 import { MODULE_ID, FLAGS, SETTINGS, LOCATION_TYPE_IDS, CORE_LOCATION_TYPES, getTypeEntries } from "../constants.js";
 import { LocationEditApp } from "./location-edit-app.js";
-import { LodgingEditApp } from "./inn/lodging-edit-app.js";
 import { cartManager } from "./cart-manager.js";
 import { CartApp } from "./cart-app.js";
 import { TemplateRestoreDialog } from "./inn/template-restore-dialog.js";
-import { PurchaseDialog } from "./purchase-dialog.js";
-import { secondsToComponents, getWorldTimeConfig } from "../time/world-time.js";
-import { calculateChange, formatAmounts, parseExchangeRate, totalOfferedInStandard, removeCoinsFromActor, getMaxDenomValue } from "../utils/currency-utils.js";
+import { getWorldTimeConfig } from "../time/world-time.js";
+import { getCurrencyContext, calculateChange, formatAmounts, parseExchangeRate, totalOfferedInStandard, removeCoinsFromActor, getMaxDenomValue, costInStandard, settlePayment } from "../utils/currency-utils.js";
 import { MerchantItemEditApp } from "./merchant-item-edit-app.js";
-import { SOCKET_CHANNEL, SOCKET_TYPES, _handleRecordDeposit, _handleProcessWithdrawal, _handleEditDeposit, _handleAcceptLoan, _handleDeclineLoan, _handleRepayLoan } from "../socket.js";
+import { SOCKET_CHANNEL, SOCKET_TYPES, _handleRecordDeposit, _handleProcessWithdrawal, _handleEditDeposit, _handleAcceptLoan, _handleDeclineLoan, _handleRepayLoan, _handleRentStorage, _handleExtendStorageRental, _handlePayStorageRent, _handleProposeStableContract } from "../socket.js";
+import { NegotiateContractApp } from "./negotiate-contract-app.js";
 import { DepositEditApp } from "./deposit-edit-app.js";
 import { LoanOfferApp } from "./loan-offer-app.js";
 import { periodSecondsFor, accrueLoan, insufficientCurrencies, selectPayoffCoins } from "../utils/loan-utils.js";
+import { accrueStorageRent, reclaimExpiredStorageRentals, resolveRentalPricing, availablePeriodUnits } from "../utils/rental-utils.js";
 import { WithdrawalDialog } from "./withdrawal-dialog.js";
+import { CurrencyPaymentDialog } from "./currency-payment-dialog.js";
 import { mergePurchasingProfiles, findEffectiveRule, computeSalePrice } from "./purchasing-utils.js";
 import { MerchantRestoreDialog } from "./merchant-restore-dialog.js";
 import { restoreFields, TEMPLATE_FIELDS } from "./template-link.js";
-import { buildMerchantData, buildBankData, buildInnData, buildSellData, buildEntryTypeData, rollMerchantRestock, applyPriceVariation, rollMerchantBuyRates, readPriceVarConfig, forceRefreshInn } from "./location-data.js";
+import { getSubTypeMap, buildMerchantData, buildBankData, buildInnData, buildSellData, buildStorageData, buildStableData, buildEntryTypeData, ensureLinkedStorageEntry, reconcileLinkedStorageForEntry, findLocalStorageEntry, rollStockAvailability, applyPriceVariation, rollMerchantBuyRates, readPriceVarConfig, forceRefreshInn } from "./location-data.js";
 import { SubTypeEditApp } from "../settings/sub-type-edit.js";
 import { restoreLodgingAvailability, consumeLodgingAvailability } from "./lodging-utils.js";
 import { BookingEditApp } from "./inn/booking-edit-app.js";
+import { findActiveBookingForLodging, createNewLodgingBooking, extendLodgingBooking, promptNewOrExtendLodging } from "./lodging-fulfillment.js";
+import { StorageGroupEditApp } from "./storage-group-edit-app.js";
+import { StorageAccessManageApp } from "./storage-access-manage-app.js";
+import { computeItemWeight, computeGroupUsedWeight, canRetrieve, wouldExceedCapacity, getGroupAccessList, canManageGuests, findMatchingActorItem, findMatchingStoredItem, resolveInstanceStorageType, nextFreeAreaName } from "../utils/storage-utils.js";
+import { promptQuantity, promptStorageGroupNote, promptActorChoice, promptStorageRental, promptStorageAreaName } from "./prompt-utils.js";
+import { wireExchangePreview, wireStorageDropZones, wireStorageItemSort, wireStorageItemFilter, wireStorageAccessibleCheckboxes, wireStorageAccessBadges, wireActorDropdown, wireActorFilterMenu } from "./storage-wiring.js";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -52,9 +59,9 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       editLocationEntry:  SettlementManageApp.#onEditLocationEntry,
       deleteTypeEntry:    SettlementManageApp.#onDeleteTypeEntry,
       removeTypeEntry:    SettlementManageApp.#onRemoveTypeEntry,
-      editLodging:        SettlementManageApp.#onEditLodging,
-      deleteLodging:      SettlementManageApp.#onDeleteLodging,
       rentLodging:        SettlementManageApp.#onRentLodging,
+      buyStableAnimal:    SettlementManageApp.#onBuyStableAnimal,
+      negotiateStableContract: SettlementManageApp.#onNegotiateStableContract,
       dismissLedgerEntry: SettlementManageApp.#onDismissLedgerEntry,
       editBooking:        SettlementManageApp.#onEditBooking,
       addBooking:         SettlementManageApp.#onAddBooking,
@@ -64,6 +71,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       restoreFromTemplate:         SettlementManageApp.#onRestoreFromTemplate,
       restoreFromMerchantTemplate: SettlementManageApp.#onRestoreFromMerchantTemplate,
       forceRestockMerchant:        SettlementManageApp.#onForceRestockMerchant,
+      forceRestockStable:          SettlementManageApp.#onForceRestockStable,
       addMerchantItem:             SettlementManageApp.#onAddMerchantItem,
       deleteMerchantItem:     SettlementManageApp.#onDeleteMerchantItem,
       editMerchantItem:       SettlementManageApp.#onEditMerchantItem,
@@ -82,6 +90,20 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       payOffLoan:             SettlementManageApp.#onPayOffLoan,
       cancelLoan:             SettlementManageApp.#onCancelLoan,
       editLoan:               SettlementManageApp.#onEditLoan,
+      rentStorage:            SettlementManageApp.#onRentStorage,
+      extendStorageRental:    SettlementManageApp.#onExtendStorageRental,
+      payOffStorageRent:      SettlementManageApp.#onPayOffStorageRent,
+      cancelStorageRental:    SettlementManageApp.#onCancelStorageRental,
+      addStorageGroup:        SettlementManageApp.#onAddStorageGroup,
+      editStorageGroupNote:   SettlementManageApp.#onEditStorageGroupNote,
+      editStorageGroup:       SettlementManageApp.#onEditStorageGroup,
+      deleteStorageGroup:     SettlementManageApp.#onDeleteStorageGroup,
+      takeStorageItem:        SettlementManageApp.#onTakeStorageItem,
+      forceTakeStorageItem:   SettlementManageApp.#onForceTakeStorageItem,
+      giveToActor:            SettlementManageApp.#onGiveToActor,
+      resetItemOwnership:     SettlementManageApp.#onResetItemOwnership,
+      viewStorageItem:        SettlementManageApp.#onViewStorageItem,
+      manageStorageGuests:    SettlementManageApp.#onManageStorageGuests,
       settlementLedger:       SettlementManageApp.#onSettlementLedger,
       clearLedger:            SettlementManageApp.#onClearLedger,
       exportLedgerCsv:        SettlementManageApp.#onExportLedgerCsv
@@ -98,8 +120,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const context = await super._prepareContext(options);
     const scene = canvas.scene;
     const isGM = game.user.isGM;
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
 
     context.isGM         = isGM;
     context.settlementName     = scene?.getFlag(MODULE_ID, FLAGS.SETTLEMENT_NAME) ?? "";
@@ -173,7 +194,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     if (!location) return null;
 
     const rawEntries  = getTypeEntries(location);
-    const subTypeMap  = this.#getSubTypeMap();
+    const subTypeMap  = getSubTypeMap();
     const selectedSet = new Set(rawEntries.map(e => `${e.typeId}::${e.subTypeId ?? ""}`));
 
     const typeEntries = rawEntries.map((entry, index) => {
@@ -206,6 +227,8 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       const isInn      = entry.typeId === LOCATION_TYPE_IDS.INN;
       const isMerchant = entry.typeId === LOCATION_TYPE_IDS.MERCHANT;
       const isBank     = entry.typeId === LOCATION_TYPE_IDS.BANK;
+      const isStorage  = entry.typeId === LOCATION_TYPE_IDS.STORAGE;
+      const isStable   = entry.typeId === LOCATION_TYPE_IDS.STABLE;
       const subType    = entry.subTypeId
         ? (subTypeMap[entry.typeId] ?? []).find(s => s.id === entry.subTypeId) ?? null
         : null;
@@ -213,6 +236,13 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       if (innData?._needsSave && isGM) this.#saveEntryData(entry.id, innData._updatedInn).catch(err => console.error(`${MODULE_ID} | Failed to save inn menu refresh`, err));
 
       const bankData = isBank ? buildBankData(this, entry, location, currencies) : null;
+      const storageData = isStorage ? buildStorageData(this, entry, location) : null;
+
+      let stableData = null;
+      if (isStable) {
+        stableData = await buildStableData(entry, location, currencies, isGM);
+        if (stableData._needsSave && isGM) this.#saveEntryData(entry.id, stableData._updatedStable).catch(err => console.error(`${MODULE_ID} | Failed to save stable restock`, err));
+      }
 
       let merchantData = null;
       if (isMerchant) {
@@ -225,9 +255,9 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
         name:        coreType?.name ?? entry.typeId,
         subTypeName: subType?.name ?? null,
         icon:        coreType?.icon ?? "fa-solid fa-question",
-        typeId: entry.typeId, isInn, isMerchant, isBank,
-        isOther: !isInn && !isMerchant && !isBank,
-        innData, bankData, merchantData
+        typeId: entry.typeId, isInn, isMerchant, isBank, isStorage, isStable,
+        isOther: !isInn && !isMerchant && !isBank && !isStorage && !isStable,
+        innData, bankData, merchantData, storageData, stableData
       };
     }));
 
@@ -235,6 +265,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const activeTemplate = isGM && activeEntry ? this.#getTemplateForEntry(activeEntry) : null;
     const innTemplate      = activeEntry?.typeId === LOCATION_TYPE_IDS.INN      ? activeTemplate : null;
     const merchantTemplate = activeEntry?.typeId === LOCATION_TYPE_IDS.MERCHANT ? activeTemplate : null;
+    const bankTemplate     = activeEntry?.typeId === LOCATION_TYPE_IDS.BANK     ? activeTemplate : null;
 
     const effectiveProfile = mergePurchasingProfiles(location);
     const hasSellTab = effectiveProfile.length > 0;
@@ -255,6 +286,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       hasAvailableTypes: isGM && pickerGroups.length > 0,
       hasInnTemplate:      !!innTemplate,
       hasMerchantTemplate: !!merchantTemplate,
+      hasBankTemplate:     !!bankTemplate,
       hasSellTab, sellTabActive, sellData,
       tabs,
       hasTabs:         tabs.length > 0 || hasSellTab,
@@ -265,7 +297,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
 
   #getTemplateForEntry(entry) {
     if (!entry?.subTypeId) return null;
-    const subTypes = this.#getSubTypeMap();
+    const subTypes = getSubTypeMap();
     return (subTypes[entry.typeId] ?? []).find(t => t.id === entry.subTypeId) ?? null;
   }
 
@@ -275,51 +307,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     return getTypeEntries(location).find(e => e.id === this._activeTab) ?? null;
   }
 
-  #wireExchangePreview(section) {
-    const feeRate      = parseFloat(section.dataset.feeRate) || 0;
-    const fromAmtInput = section.querySelector('[data-field="fromAmount"]');
-    const fromSel      = section.querySelector('[data-field="fromCurrency"]');
-    const toSel        = section.querySelector('[data-field="toCurrency"]');
-    const toPreview    = section.querySelector('[data-field="toAmountPreview"]');
-    const feeEl        = section.querySelector('.ssm-exchange-fee-preview');
-    const addBtn       = section.querySelector('[data-action="addExchangeToCart"]');
-
-    const update = () => {
-      const fromAmount = parseInt(fromAmtInput?.value) || 0;
-      const fromOpt    = fromSel?.selectedOptions[0];
-      const toOpt      = toSel?.selectedOptions[0];
-      const balance    = parseFloat(fromOpt?.dataset.balance ?? '0');
-      const sameCurr   = fromOpt?.value && fromOpt.value === toOpt?.value;
-      const invalid    = !fromAmount || !fromOpt || !toOpt || sameCurr || fromAmount > balance;
-      if (addBtn) addBtn.disabled = invalid;
-      if (!fromAmount || !fromOpt || !toOpt || sameCurr) {
-        if (toPreview) toPreview.value = '';
-        if (feeEl) feeEl.textContent = '';
-        return;
-      }
-      const fromRate = parseExchangeRate(fromOpt.dataset.rate);
-      const toRate   = parseExchangeRate(toOpt.dataset.rate);
-      const fromStd  = fromAmount * fromRate;
-      if (toPreview) toPreview.value = toRate > 0 ? Math.floor(fromStd / toRate) : 0;
-      if (feeEl) {
-        if (feeRate > 0) {
-          const feeStd     = fromStd * feeRate / 100;
-          const currencies = (game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG)).currencies ?? [];
-          const maxDenom   = currencies.reduce((m, c) => Math.max(m, parseExchangeRate(c.exchangeRate)), 0);
-          const feeChange  = calculateChange(feeStd, currencies, maxDenom);
-          feeEl.textContent = feeChange ? `Fee: ${formatAmounts(feeChange, currencies)}` : '';
-        } else {
-          feeEl.textContent = '';
-        }
-      }
-    };
-
-    // Set initial state (button disabled until user enters a valid amount)
-    if (addBtn) addBtn.disabled = true;
-    fromAmtInput?.addEventListener('input', update);
-    fromSel?.addEventListener('change', update);
-    toSel?.addEventListener('change', update);
-  }
+  #wireExchangePreview(section) { wireExchangePreview(section); }
 
   // ------------------------------------------------------------------ render
 
@@ -365,6 +353,11 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     // Wire bank exchange live preview
     const exchangeSection = this.element.querySelector('.ssm-bank-exchange');
     if (exchangeSection) this.#wireExchangePreview(exchangeSection);
+
+    this.#wireStorageDropZones();
+    this.#wireStorageItemSort();
+    this.#wireStorageItemFilter();
+    this.#wireStorageAccessibleCheckboxes();
 
     // Wire merchant item sheet links
     this.element.querySelectorAll(".ssm-item-link[data-uuid]").forEach(btn => {
@@ -441,21 +434,21 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       dropdown.style.top  = `${rect.bottom + 2}px`;
       dropdown.style.left = `${rect.left}px`;
       dropdown.classList.toggle("is-open");
-      dropdown.querySelector(".type-picker-filter")?.focus();
+      dropdown.querySelector(".ssm-type-picker-filter")?.focus();
     }, { signal });
 
     document.addEventListener("click", () => dropdown.classList.remove("is-open"), { signal });
     dropdown.addEventListener("click", e => e.stopPropagation(), { signal });
 
-    const filterInput = dropdown.querySelector(".type-picker-filter");
+    const filterInput = dropdown.querySelector(".ssm-type-picker-filter");
     filterInput?.addEventListener("input", () => {
       const q = filterInput.value.trim().toLowerCase();
-      dropdown.querySelectorAll(".picker-group").forEach(group => {
+      dropdown.querySelectorAll(".ssm-picker-group").forEach(group => {
         const typeItem  = group.querySelector(".picker-type-item");
         const typeText  = (typeItem?.textContent ?? "").toLowerCase();
         const typeMatch = !q || typeText.includes(q);
         let anySubMatch = false;
-        group.querySelectorAll(".picker-subtype-item").forEach(item => {
+        group.querySelectorAll(".ssm-picker-subtype-item").forEach(item => {
           const subMatch = typeMatch || item.textContent.toLowerCase().includes(q);
           item.hidden = !subMatch;
           if (subMatch) anySubMatch = true;
@@ -465,7 +458,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
       });
     }, { signal });
 
-    dropdown.querySelectorAll(".picker-item").forEach(item => {
+    dropdown.querySelectorAll(".ssm-picker-item").forEach(item => {
       item.addEventListener("click", async () => {
         const location  = this.#syncSelectedLocation();
         if (!location) return;
@@ -477,8 +470,22 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
         location.typeEntries = entries;
         location.typeData ??= {};
 
-        const subType = (this.#getSubTypeMap()[typeId] ?? []).find(s => s.id === subTypeId);
+        const subTypeMap = getSubTypeMap();
+        const subType = (subTypeMap[typeId] ?? []).find(s => s.id === subTypeId);
         location.typeData[newEntry.id] = buildEntryTypeData(typeId, subType);
+
+        // Forward-only Inn->Storage auto-attach: if this Inn template declares a linked Storage
+        // template, ensure a matching Storage entry exists on this Location too (reusing one already
+        // attached from that template if present), and record which entry the Inn is linked to.
+        const linkedStorageEntryId = ensureLinkedStorageEntry(entries, typeId, subTypeId, subTypeMap);
+        if (linkedStorageEntryId) {
+          if (!location.typeData[linkedStorageEntryId]) {
+            const storageEntry = entries.find(e => e.id === linkedStorageEntryId);
+            const storageSubType = (subTypeMap[LOCATION_TYPE_IDS.STORAGE] ?? []).find(s => s.id === storageEntry?.subTypeId);
+            location.typeData[linkedStorageEntryId] = buildEntryTypeData(LOCATION_TYPE_IDS.STORAGE, storageSubType);
+          }
+          location.typeData[newEntry.id].linkedStorageEntryId = linkedStorageEntryId;
+        }
 
         this._activeTab = newEntry.id;
         dropdown.classList.remove("is-open");
@@ -488,11 +495,6 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
   }
 
   // ------------------------------------------------------------------ helpers
-
-  #getSubTypeMap() {
-    const raw = game.settings.get(MODULE_ID, SETTINGS.LOCATION_TYPES);
-    return Array.isArray(raw) ? {} : (raw ?? {});
-  }
 
   #syncSelectedLocation() {
     if (!this._selectedLocationId) return null;
@@ -521,11 +523,14 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     }
   }
 
-  async #saveEntryData(entryId, data) {
+  async #saveEntryData(entryId, data, { extraTypeData } = {}) {
     const location = this.#syncSelectedLocation();
     if (!location) return;
     location.typeData ??= {};
     location.typeData[entryId] = data;
+    // A second typeData slot to write in this same save — e.g. a linked Storage entry mutated
+    // alongside the Inn entry, so both land in one setFlag call instead of two.
+    if (extraTypeData) Object.assign(location.typeData, extraTypeData);
     await this.#saveLocationData(location);
   }
 
@@ -536,8 +541,34 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const entry = this.#getActiveEntry();
     if (!entry) return;
     const entryData = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? {});
-    const result = await SubTypeEditApp.openForEntry(entry.typeId, entryData, { locationName: location.name });
+    const localStorageEntry = (entry.typeId === LOCATION_TYPE_IDS.INN || entry.typeId === LOCATION_TYPE_IDS.BANK)
+      ? findLocalStorageEntry(location)
+      : null;
+    const onCoursesChanged = entry.typeId === LOCATION_TYPE_IDS.INN
+      ? async (courses) => {
+          const loc = this.#syncSelectedLocation();
+          if (!loc) return;
+          loc.typeData ??= {};
+          const current = loc.typeData[this._activeTab] ?? {};
+          loc.typeData[this._activeTab] = { ...current, menu: { ...current.menu, courses } };
+          await this.#saveLocationData(loc);
+        }
+      : null;
+    const result = await SubTypeEditApp.openForEntry(entry.typeId, entryData, { locationName: location.name, localStorageEntry, onCoursesChanged });
     if (!result) return;
+
+    if (entry.typeId === LOCATION_TYPE_IDS.INN || entry.typeId === LOCATION_TYPE_IDS.BANK) {
+      const newStorage = reconcileLinkedStorageForEntry(location, result, getSubTypeMap());
+      if (newStorage) {
+        // Persist the new Storage entry (typeEntries + its typeData) in one shot, on this exact
+        // object — #saveEntryData re-fetches the location fresh internally, which wouldn't see the
+        // typeEntries mutation above until it's actually been saved.
+        location.typeData ??= {};
+        location.typeData[newStorage.id] = newStorage.data;
+        await this.#saveLocationData(location);
+      }
+    }
+
     await this.#saveEntryData(this._activeTab, result);
   }
 
@@ -616,7 +647,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     if (!entry) return;
     const coreType = CORE_LOCATION_TYPES.find(t => t.id === entry.typeId);
     const subType = entry.subTypeId
-      ? (this.#getSubTypeMap()[entry.typeId] ?? []).find(s => s.id === entry.subTypeId)
+      ? (getSubTypeMap()[entry.typeId] ?? []).find(s => s.id === entry.subTypeId)
       : null;
     const typeName = subType?.name ?? coreType?.name ?? entry.typeId;
     const confirmed = await foundry.applications.api.DialogV2.confirm({
@@ -652,47 +683,6 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     await this.#saveLocationData(location);
   }
 
-  static async #onEditLodging(event, target) {
-    if (!game.user.isGM) return;
-    const lodgingId = target.dataset.lodgingId;
-    if (!lodgingId) return;
-    const location = this.#syncSelectedLocation();
-    if (!location || !this._activeTab) return;
-    const innData  = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { lodgings: [], ledger: [] });
-    const index    = innData.lodgings.findIndex(l => l.id === lodgingId);
-    if (index === -1) return;
-    const lodging = innData.lodgings[index];
-    const activeEntry = this.#getActiveEntry();
-    const template = lodging.templateItemId ? this.#getTemplateForEntry(activeEntry) : null;
-    const templateLodging = template
-      ? (template.typeData?.lodgings ?? []).find(l => l.id === lodging.templateItemId) ?? null
-      : null;
-    const result = await LodgingEditApp.open(lodging, templateLodging);
-    if (!result) return;
-    innData.lodgings[index] = result;
-    await this.#saveEntryData(this._activeTab, innData);
-  }
-
-  static async #onDeleteLodging(event, target) {
-    if (!game.user.isGM) return;
-    const lodgingId = target.dataset.lodgingId;
-    if (!lodgingId) return;
-    const location = this.#syncSelectedLocation();
-    if (!location || !this._activeTab) return;
-    const innData = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { lodgings: [], ledger: [] });
-    const lodging = innData.lodgings.find(l => l.id === lodgingId);
-    if (!lodging) return;
-    const confirmed = await foundry.applications.api.DialogV2.confirm({
-      window: { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.deleteLodgingTitle") },
-      content: `<p>${game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.inn.deleteLodgingConfirm", { name: lodging.name })}</p>`,
-      yes: { label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.location.delete"), icon: "fa-solid fa-trash" },
-      no:  { label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.dialog.cancel") }
-    });
-    if (!confirmed) return;
-    innData.lodgings = innData.lodgings.filter(l => l.id !== lodgingId);
-    await this.#saveEntryData(this._activeTab, innData);
-  }
-
   static async #onRentLodging(event, target) {
     const lodgingId = target.dataset.lodgingId;
     if (!lodgingId) return;
@@ -709,6 +699,56 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     CartApp.open();
   }
 
+  static async #onBuyStableAnimal(event, target) {
+    const stockId = target.dataset.stockId;
+    if (!stockId) return;
+    const location = this.#syncSelectedLocation();
+    const listing  = location?.typeData?.[this._activeTab]?.stableStock?.find(s => s.id === stockId);
+    if (!listing) return;
+    cartManager.addStableAnimal({
+      sceneId: canvas.scene?.id,
+      locationId: location.id,
+      locationName: location.name,
+      entryId: this._activeTab,
+      listing
+    });
+    CartApp.open();
+  }
+
+  static async #onNegotiateStableContract(event, target) {
+    const stockId = target.dataset.stockId;
+    if (!stockId) return;
+    const location = this.#syncSelectedLocation();
+    const listing  = location?.typeData?.[this._activeTab]?.stableStock?.find(s => s.id === stockId);
+    if (!listing) return;
+    if (!game.users.activeGM) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.stable.contract.noGM"));
+      return;
+    }
+    const { currencies } = getCurrencyContext();
+    const offer = await NegotiateContractApp.open({
+      currencies,
+      contractTerms: listing.contractTerms ?? "wages",
+      listingName: listing.name
+    });
+    if (!offer) return;
+    const payload = {
+      proposerUserId: game.user.id,
+      hiringActorId: offer.hiringActorId,
+      sceneId: canvas.scene?.id,
+      locationId: location.id,
+      entryId: this._activeTab,
+      listingId: listing.id,
+      contractTerms: listing.contractTerms ?? "wages",
+      wageAmount: offer.wageAmount,
+      wageCurrencyId: offer.wageCurrencyId,
+      wagePeriod: offer.wagePeriod,
+      treasureShare: offer.treasureShare
+    };
+    if (game.user.isGM) await _handleProposeStableContract(payload);
+    else game.socket.emit(SOCKET_CHANNEL, { type: SOCKET_TYPES.PROPOSE_STABLE_CONTRACT, payload });
+  }
+
   static async #onDismissLedgerEntry(event, target) {
     if (!game.user.isGM) return;
     const ledgerId = target.dataset.entryId;
@@ -718,9 +758,23 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const innData = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { lodgings: [], ledger: [] });
     const ledgerEntry = innData.ledger.find(e => e.id === ledgerId);
     if (!ledgerEntry) return;
+
+    // A dismissed booking's Storage Area (if the room had one attached) is cleared out too, unless
+    // the renter left items in it — reuses the same occupied-check #onDeleteStorageGroup uses.
+    // Checked up front so the confirm dialog can tell the GM which outcome to expect.
+    let storageData = null, group = null, itemCount = 0;
+    if (ledgerEntry.storageGroupId && innData.linkedStorageEntryId) {
+      storageData = foundry.utils.deepClone(location.typeData?.[innData.linkedStorageEntryId] ?? {});
+      group = (storageData.groups ?? []).find(g => g.id === ledgerEntry.storageGroupId) ?? null;
+      if (group) itemCount = (storageData.items ?? []).filter(i => i.groupId === group.id).length;
+    }
+    const storageNote = !group ? "" :
+      itemCount === 0 ? game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryStorageWillDelete")
+                       : game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryStorageWillKeep");
+
     const confirmed = await foundry.applications.api.DialogV2.confirm({
       window: { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryTitle") },
-      content: `<p>${game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryConfirm", { actor: ledgerEntry.actorName ?? "?", lodging: ledgerEntry.lodgingName ?? "?" })}</p>`,
+      content: `<p>${game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryConfirm", { actor: ledgerEntry.actorName ?? "?", lodging: ledgerEntry.lodgingName ?? "?" })}${storageNote ? ` ${storageNote}` : ""}</p>`,
       yes: { label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryTitle"), icon: "fa-solid fa-times" },
       no:  { label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.dialog.cancel") }
     });
@@ -729,7 +783,20 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     // frees its room back up; expired/reclaimed bookings were already restored at expiry.
     if (!ledgerEntry.reclaimed) restoreLodgingAvailability(innData, ledgerEntry);
     innData.ledger = innData.ledger.filter(e => e.id !== ledgerId);
-    await this.#saveEntryData(this._activeTab, innData);
+
+    let extraTypeData;
+    if (group) {
+      if (itemCount === 0) {
+        storageData.groups = storageData.groups.filter(g => g.id !== group.id);
+        extraTypeData = { [innData.linkedStorageEntryId]: storageData };
+      } else {
+        ui.notifications.warn(game.i18n.format(
+          "SANDBOX_SETTLEMENT_MANAGER.inn.dismissEntryStorageKept", { name: group.name, count: itemCount }
+        ));
+      }
+    }
+
+    await this.#saveEntryData(this._activeTab, innData, { extraTypeData });
   }
 
   static async #onEditBooking(event, target) {
@@ -790,22 +857,29 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const lodging = innData.lodgings.find(l => l.id === result.lodgingId);
     if (!lodging) return;
 
-    innData.ledger ??= [];
-    innData.ledger.push({
-      id:                foundry.utils.randomID(),
-      lodgingId:         lodging.id,
-      lodgingName:       lodging.name,
-      beds:              lodging.beds,
-      actorId:           result.actorId,
-      actorName:         result.actorName,
-      purchasedAt:       now,
-      durationSeconds:   result.days * secondsPerDay,
-      expiresAt:         now + result.days * secondsPerDay,
-      reclaimed:         false
-    });
-    consumeLodgingAvailability(innData, lodging.id);
+    const durationSeconds = result.days * secondsPerDay;
+    const existing = findActiveBookingForLodging(innData, lodging.id, result.actorId);
+    const choice = existing ? await promptNewOrExtendLodging(lodging.name) : "new";
+
+    // Wrapper so createNewLodgingBooking/extendLodgingBooking can resolve+mutate the linked Storage
+    // entry's typeData alongside the Inn's own; each touched entry is persisted separately below.
+    const storageEntryId = innData.linkedStorageEntryId ?? null;
+    const storageData = storageEntryId
+      ? foundry.utils.deepClone(location.typeData?.[storageEntryId] ?? { storageTypes: [], groups: [], items: [] })
+      : null;
+    const locationWithDrafts = {
+      ...location,
+      typeData: { ...location.typeData, [this._activeTab]: innData, ...(storageEntryId ? { [storageEntryId]: storageData } : {}) }
+    };
+
+    if (choice === "extend" && existing) {
+      extendLodgingBooking(locationWithDrafts, innData, existing, durationSeconds, now);
+    } else {
+      createNewLodgingBooking(locationWithDrafts, innData, lodging, result.actorId, result.actorName, durationSeconds, now);
+    }
 
     await this.#saveEntryData(this._activeTab, innData);
+    if (storageEntryId) await this.#saveEntryData(storageEntryId, locationWithDrafts.typeData[storageEntryId]);
   }
 
   static async #onRestoreFromTemplate() {
@@ -840,13 +914,26 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     if (!location || !this._activeTab) return;
     const merchant = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { inventory: [] });
     const currencies = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG).currencies ?? [];
-    await rollMerchantRestock(merchant.inventory ?? [], merchant.stockType ?? "percent");
+    await rollStockAvailability(merchant.inventory ?? [], merchant.stockType ?? "percent");
     applyPriceVariation(merchant.inventory ?? [], readPriceVarConfig(merchant), currencies);
     rollMerchantBuyRates(merchant.purchasingProfile ?? []);
     merchant.lastRestocked = game.time.worldTime;
     merchant.buybackItems  = [];
     await this.#saveEntryData(this._activeTab, merchant);
     ui.notifications.info(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.merchant.restocked"));
+  }
+
+  static async #onForceRestockStable() {
+    if (!game.user.isGM) return;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const stable = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { stableStock: [] });
+    const currencies = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG).currencies ?? [];
+    await rollStockAvailability(stable.stableStock ?? [], stable.stockType ?? "percent");
+    applyPriceVariation(stable.stableStock ?? [], readPriceVarConfig(stable), currencies);
+    stable.lastRestocked = game.time.worldTime;
+    await this.#saveEntryData(this._activeTab, stable);
+    ui.notifications.info(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.stable.restocked"));
   }
 
   static async #onForceRefreshInn() {
@@ -1133,7 +1220,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const bankData    = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? {});
     const activeEntry = this.#getActiveEntry();
     const subType     = activeEntry?.subTypeId
-      ? (this.#getSubTypeMap()[LOCATION_TYPE_IDS.BANK] ?? []).find(s => s.id === activeEntry.subTypeId)
+      ? (getSubTypeMap()[LOCATION_TYPE_IDS.BANK] ?? []).find(s => s.id === activeEntry.subTypeId)
       : null;
     restoreFields(bankData, subType?.typeData?.bank ?? {}, TEMPLATE_FIELDS.bank);
     await this.#saveEntryData(this._activeTab, bankData);
@@ -1145,8 +1232,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     if (!game.user.isGM) return;
     const location = this.#syncSelectedLocation();
     if (!location || !this._activeTab) return;
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies     = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
     const result = await LoanOfferApp.open({ currencies, defaultActorId: this._bankActorId });
     if (!result) return;
 
@@ -1222,9 +1308,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const location = this.#syncSelectedLocation();
     const loan = (location?.typeData?.[this._activeTab]?.loans ?? []).find(l => l.id === loanId);
     if (!loan) return;
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies     = currencyConfig.currencies ?? [];
-    const mode           = currencyConfig.mode ?? 'loose';
+    const { currencies, mode } = getCurrencyContext();
     const container = target.closest('.ssm-loan-entry');
     const payCoins = {};
     container?.querySelectorAll('.ssm-loan-pay-input').forEach(input => {
@@ -1239,9 +1323,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const location = this.#syncSelectedLocation();
     const loan = (location?.typeData?.[this._activeTab]?.loans ?? []).find(l => l.id === loanId);
     if (!loan) return;
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies     = currencyConfig.currencies ?? [];
-    const mode           = currencyConfig.mode ?? 'loose';
+    const { currencies, mode } = getCurrencyContext();
     const actor   = game.actors.get(loan.actorId);
     const accrued = accrueLoan(loan, game.time.worldTime);
     const { coins, shortfall } = selectPayoffCoins(actor, accrued.balanceStandard, currencies, mode);
@@ -1321,8 +1403,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     const loans = bank.loans ?? [];
     const loan = loans.find(l => l.id === loanId);
     if (!loan) return;
-    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies     = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
     const result = await LoanOfferApp.open({ currencies, loan });
     if (!result) return;
 
@@ -1342,6 +1423,529 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     };
     bank.loans = loans.map(l => l.id === loanId ? updated : l);
     await this.#saveEntryData(this._activeTab, bank);
+  }
+
+  static async #onRentStorage() {
+    if (!this._bankActorId) return;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const actor = game.actors.get(this._bankActorId);
+    if (!actor) return;
+    const bank = location.typeData?.[this._activeTab] ?? {};
+    const options = bank.storageRentalOptions ?? [];
+    if (!options.length || !bank.linkedStorageEntryId) return;
+    const storageData  = location.typeData?.[bank.linkedStorageEntryId];
+    const storageTypes = storageData?.storageTypes ?? [];
+    const currencyConfig = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
+    const currencies     = currencyConfig.currencies ?? [];
+    // One row per option (Storage Type), each carrying its own list of offered periods — rates
+    // below an option's minimum period are simply not listed, which is how the minimum is enforced.
+    // An option whose Storage Type no longer resolves is dropped entirely rather than shown broken.
+    const rentalOptions = options.map(o => {
+      const storageType = resolveInstanceStorageType(storageTypes, o.storageTypeId);
+      if (!storageType) return null;
+      const pricing = resolveRentalPricing(o);
+      const periods = availablePeriodUnits(pricing.minPeriodUnit).map(unit => ({
+        unit,
+        label: game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.feePerPeriod", {
+          fee:    formatAmounts({ [pricing[unit].currencyId]: pricing[unit].amount }, currencies),
+          period: game.i18n.localize(`SANDBOX_SETTLEMENT_MANAGER.bank.loans.period.${unit}`)
+        })
+      }));
+      return { id: o.id, name: storageType.name, periods };
+    }).filter(Boolean);
+    const picked = await promptStorageRental(rentalOptions);
+    if (!picked) return;
+    const option = options.find(o => o.id === picked.storageOptionId);
+    if (!option) return;
+    if (!resolveInstanceStorageType(storageTypes, option.storageTypeId)) return; // config may have changed while the dialog was open
+    const rate = resolveRentalPricing(option)[picked.periodUnit];
+    if (!rate) return;
+
+    const defaultAreaName = nextFreeAreaName(option.namingTemplate, storageData?.groups);
+    const areaName = await promptStorageAreaName(defaultAreaName);
+    if (areaName === null) return;
+
+    const mode    = currencyConfig.mode ?? 'loose';
+    const expense = { currencyId: rate.currencyId, amount: rate.amount * picked.periods };
+    const result  = await CurrencyPaymentDialog.open({
+      actor, expense, currencies, mode,
+      title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.rentConfirmTitle")
+    });
+    if (!result) return;
+
+    await settlePayment(actor, result, currencies, mode);
+
+    const payload = {
+      optionId: option.id, periodUnit: picked.periodUnit, periods: picked.periods, actorId: actor.id, actorName: actor.name, areaName,
+      locationId: location.id, entryId: this._activeTab, sceneId: canvas.scene?.id, userId: game.user.id
+    };
+    if (game.user.isGM) await _handleRentStorage(payload);
+    else game.socket.emit(SOCKET_CHANNEL, { type: SOCKET_TYPES.RENT_STORAGE, payload });
+    this.render({ parts: ["content"] });
+  }
+
+  static async #onExtendStorageRental(event, target) {
+    const rentalId = target.dataset.rentalId;
+    const location = this.#syncSelectedLocation();
+    const bank = location?.typeData?.[this._activeTab] ?? {};
+    const rental = (bank.rentals ?? []).find(r => r.id === rentalId);
+    if (!rental || rental.status !== "active") return;
+    const actor = game.actors.get(rental.actorId);
+    if (!actor) return;
+
+    const periods = await promptQuantity(999, { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.extendPromptTitle") });
+    if (!periods) return;
+
+    const { currencies, mode } = getCurrencyContext();
+    const expense = { currencyId: rental.feeCurrencyId, amount: rental.feeAmount * periods };
+    const result  = await CurrencyPaymentDialog.open({
+      actor, expense, currencies, mode,
+      title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.extendConfirmTitle")
+    });
+    if (!result) return;
+
+    await settlePayment(actor, result, currencies, mode);
+
+    const payload = { rentalId, periods, locationId: location.id, entryId: this._activeTab, sceneId: canvas.scene?.id, userId: game.user.id };
+    if (game.user.isGM) await _handleExtendStorageRental(payload);
+    else game.socket.emit(SOCKET_CHANNEL, { type: SOCKET_TYPES.EXTEND_STORAGE_RENTAL, payload });
+    this.render({ parts: ["content"] });
+  }
+
+  static async #onPayOffStorageRent(event, target) {
+    const rentalId = target.dataset.rentalId;
+    const location = this.#syncSelectedLocation();
+    const rental = (location?.typeData?.[this._activeTab]?.rentals ?? []).find(r => r.id === rentalId);
+    if (!rental) return;
+    const { currencies, mode } = getCurrencyContext();
+    const actor          = game.actors.get(rental.actorId);
+    if (!actor) return;
+
+    const feeStandard  = costInStandard({ currencyId: rental.feeCurrencyId, amount: rental.feeAmount }, currencies);
+    const owedStandard = accrueStorageRent(rental, game.time.worldTime, feeStandard).owedStandard;
+    const periodsOwed  = feeStandard > 1e-9 ? Math.max(1, Math.round(owedStandard / feeStandard)) : 1;
+    const expense       = { currencyId: rental.feeCurrencyId, amount: periodsOwed * rental.feeAmount };
+    const result = await CurrencyPaymentDialog.open({
+      actor, expense, currencies, mode,
+      title:       game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.payConfirmTitle"),
+      submitLabel: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.payOff")
+    });
+    if (!result) return;
+
+    // Owed rent can keep accruing between opening this dialog and the server processing the
+    // payment, so — unlike Rent/Extend — change is computed and granted server-authoritatively
+    // in _handlePayStorageRent rather than settled here; only the chosen payment is debited now.
+    await removeCoinsFromActor(actor, result.payment, currencies, mode);
+
+    const payload = { rentalId: rental.id, payCoins: result.payment, locationId: location.id, entryId: this._activeTab, sceneId: canvas.scene?.id, userId: game.user.id };
+    if (game.user.isGM) await _handlePayStorageRent(payload);
+    else game.socket.emit(SOCKET_CHANNEL, { type: SOCKET_TYPES.PAY_STORAGE_RENT, payload });
+    this.render({ parts: ["content"] });
+  }
+
+  static async #onCancelStorageRental(event, target) {
+    if (!game.user.isGM) return;
+    const rentalId = target.dataset.rentalId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const bank = location.typeData?.[this._activeTab];
+    const rental = bank?.rentals?.find(r => r.id === rentalId);
+    if (!rental) return;
+    const { currencies } = getCurrencyContext();
+
+    if (rental.status === "delinquent") {
+      const storageData = location.typeData?.[bank.linkedStorageEntryId];
+      const group = storageData?.groups?.find(g => g.id === rental.groupId);
+      const itemCount = group ? (storageData.items ?? []).filter(i => i.groupId === group.id).length : 0;
+      const confirmed = await foundry.applications.api.DialogV2.confirm({
+        title:   game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.clearTitle"),
+        content: itemCount > 0
+          ? game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.clearWarnConfirm", { count: itemCount })
+          : game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.clearConfirm")
+      });
+      if (!confirmed) return;
+
+      if (group && storageData) {
+        storageData.groups = storageData.groups.filter(g => g.id !== group.id);
+        storageData.items  = (storageData.items ?? []).filter(i => i.groupId !== group.id);
+      }
+      bank.rentals = bank.rentals.filter(r => r.id !== rentalId);
+
+      await this.#saveLocationData(location);
+      return;
+    }
+
+    const confirmed = await foundry.applications.api.DialogV2.confirm({
+      title:   game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.cancelTitle"),
+      content: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.cancelConfirm")
+    });
+    if (!confirmed) return;
+    rental.paidThroughAt = game.time.worldTime;
+    reclaimExpiredStorageRentals(location, bank, game.time.worldTime, currencies);
+    await this.#saveLocationData(location);
+  }
+
+  // --- Storage -------------------------------------------------------------------------------
+
+  static async #onAddStorageGroup() {
+    if (!game.user.isGM) return;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    if (!(storage.storageTypes ?? []).length) return;
+    const result = await StorageGroupEditApp.open(
+      { id: null, name: "", storageTypeId: storage.storageTypes[0].id, access: [], retrievalPolicyOverride: null },
+      { storageTypes: storage.storageTypes, actors: game.actors.contents.map(a => ({ id: a.id, name: a.name, type: a.type, hasPlayerOwner: a.hasPlayerOwner })).sort((a, b) => a.name.localeCompare(b.name)) }
+    );
+    if (!result) return;
+    storage.groups ??= [];
+    storage.groups.push(result);
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  static async #onEditStorageGroup(event, target) {
+    if (!game.user.isGM) return;
+    const groupId = target.dataset.groupId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const group = (storage.groups ?? []).find(g => g.id === groupId);
+    if (!group) return;
+    const result = await StorageGroupEditApp.open(group, {
+      storageTypes: storage.storageTypes ?? [],
+      actors: game.actors.contents.map(a => ({ id: a.id, name: a.name, type: a.type, hasPlayerOwner: a.hasPlayerOwner })).sort((a, b) => a.name.localeCompare(b.name))
+    });
+    if (!result) return;
+    const index = storage.groups.findIndex(g => g.id === groupId);
+    storage.groups[index] = result;
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  static async #onEditStorageGroupNote(event, target) {
+    if (!game.user.isGM) return;
+    const groupId = target.dataset.groupId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const group = (storage.groups ?? []).find(g => g.id === groupId);
+    if (!group) return;
+    const note = await promptStorageGroupNote(group.note ?? "");
+    if (note === null) return;
+    group.note = note;
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  static async #onDeleteStorageGroup(event, target) {
+    if (!game.user.isGM) return;
+    const groupId = target.dataset.groupId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const group = (storage.groups ?? []).find(g => g.id === groupId);
+    if (!group) return;
+    const itemCount = (storage.items ?? []).filter(i => i.groupId === groupId).length;
+    if (itemCount > 0) {
+      ui.notifications.warn(game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.storage.group.deleteBlocked", { count: itemCount }));
+      return;
+    }
+    const confirmed = await foundry.applications.api.DialogV2.confirm({
+      window: { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.group.deleteTitle") },
+      content: `<p>${game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.storage.group.deleteConfirm", { name: group.name })}</p>`,
+      yes: { label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.location.delete"), icon: "fa-solid fa-trash" },
+      no:  { label: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.dialog.cancel") }
+    });
+    if (!confirmed) return;
+    storage.groups = storage.groups.filter(g => g.id !== groupId);
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  static async #onTakeStorageItem(event, target) {
+    const itemId = target.dataset.itemId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const item = (storage.items ?? []).find(i => i.id === itemId);
+    if (!item) return;
+    const group       = (storage.groups ?? []).find(g => g.id === item.groupId) ?? null;
+    const storageType = (storage.storageTypes ?? []).find(st => st.id === group?.storageTypeId) ?? null;
+
+    const eligible = game.actors.filter(a => a.isOwner && canRetrieve(item, group, storageType, a.id));
+    if (!eligible.length) return;
+    const allMyActors = game.actors.filter(a => a.isOwner).sort((a, b) => a.name.localeCompare(b.name));
+    const targetActor = await promptActorChoice(allMyActors, {
+      title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.item.takeActorPromptTitle"),
+      alwaysShow: true
+    });
+    if (!targetActor) return;
+
+    let takeQty = item.quantity ?? 1;
+    if (takeQty > 1) {
+      takeQty = await promptQuantity(takeQty, { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.item.takeQuantityTitle") });
+      if (!takeQty) return;
+    }
+
+    const itemDataSnapshot = foundry.utils.deepClone(item.itemData);
+    foundry.utils.setProperty(itemDataSnapshot, 'system.quantity', takeQty);
+
+    const existingItem = findMatchingActorItem(targetActor, itemDataSnapshot);
+    if (existingItem) {
+      const currentQty = foundry.utils.getProperty(existingItem, 'system.quantity') ?? 1;
+      await existingItem.update({ 'system.quantity': currentQty + takeQty });
+    } else {
+      await targetActor.createEmbeddedDocuments('Item', [itemDataSnapshot]);
+    }
+
+    if (takeQty >= (item.quantity ?? 1)) {
+      storage.items = storage.items.filter(i => i.id !== itemId);
+    } else {
+      const it = storage.items.find(i => i.id === itemId);
+      it.quantity -= takeQty;
+    }
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  /**
+   * GM-only: remove an item from storage and hand it to any actor, bypassing the normal
+   * canRetrieve eligibility gate entirely. The general "GM should still be able to remove items
+   * to override the limit" escape hatch — useful when no actor satisfies retrieval eligibility
+   * (e.g. a delinquent Bank storage rental has stripped the renter's access).
+   */
+  static async #onForceTakeStorageItem(event, target) {
+    if (!game.user.isGM) return;
+    const itemId = target.dataset.itemId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const item = (storage.items ?? []).find(i => i.id === itemId);
+    if (!item) return;
+
+    const allActors = game.actors.contents.sort((a, b) => a.name.localeCompare(b.name));
+    const targetActor = await promptActorChoice(allActors, {
+      title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.item.takeActorPromptTitle"),
+      alwaysShow: true
+    });
+    if (!targetActor) return;
+
+    let takeQty = item.quantity ?? 1;
+    if (takeQty > 1) {
+      takeQty = await promptQuantity(takeQty, { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.item.takeQuantityTitle") });
+      if (!takeQty) return;
+    }
+
+    const itemDataSnapshot = foundry.utils.deepClone(item.itemData);
+    foundry.utils.setProperty(itemDataSnapshot, 'system.quantity', takeQty);
+
+    const existingItem = findMatchingActorItem(targetActor, itemDataSnapshot);
+    if (existingItem) {
+      const currentQty = foundry.utils.getProperty(existingItem, 'system.quantity') ?? 1;
+      await existingItem.update({ 'system.quantity': currentQty + takeQty });
+    } else {
+      await targetActor.createEmbeddedDocuments('Item', [itemDataSnapshot]);
+    }
+
+    if (takeQty >= (item.quantity ?? 1)) {
+      storage.items = storage.items.filter(i => i.id !== itemId);
+    } else {
+      const it = storage.items.find(i => i.id === itemId);
+      it.quantity -= takeQty;
+    }
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  static #onViewStorageItem(event, target) {
+    const itemId = target.dataset.itemId;
+    const location = this.#syncSelectedLocation();
+    const storage = location?.typeData?.[this._activeTab];
+    const stored = storage?.items?.find(i => i.id === itemId);
+    if (!stored) return;
+    const tempItem = new CONFIG.Item.documentClass(foundry.utils.deepClone(stored.itemData), { parent: null });
+    tempItem.sheet?.render(true);
+  }
+
+  static #onManageStorageGuests(event, target) {
+    const groupId = target.dataset.groupId;
+    const activeEntry = this.#getActiveEntry();
+    if (!activeEntry) return;
+    const location = this.#syncSelectedLocation();
+    const storage = location?.typeData?.[this._activeTab];
+    const group = storage?.groups?.find(g => g.id === groupId);
+    if (!group) return;
+
+    const myActorIds = game.actors.filter(a => a.testUserPermission(game.user, "OWNER")).map(a => a.id);
+    if (!game.user.isGM && !canManageGuests(group, myActorIds)) return;
+
+    const existingIds = new Set(getGroupAccessList(group).map(a => a.actorId));
+    const candidateActors = game.actors.contents
+      .filter(a => !existingIds.has(a.id))
+      .filter(a => game.user.isGM || a.testUserPermission(game.user, "OBSERVER"))
+      .map(a => ({ id: a.id, name: a.name, type: a.type, hasPlayerOwner: a.hasPlayerOwner }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    // Builds the display-ready group from a given storage object directly, rather than re-reading
+    // location/scene state — for a non-GM save, the scene flag only reflects the change once the
+    // GM's client has relayed it back over the SAVE_LOCATION socket, so re-reading here would show
+    // stale data; building from the object we just computed and saved is correct immediately either way.
+    const previewGroup = (storageObj) => buildStorageData(this, activeEntry, { typeData: { [this._activeTab]: storageObj } })
+      .groups.find(g => g.id === groupId) ?? null;
+
+    const initialGroup = previewGroup(storage);
+    if (!initialGroup) return;
+
+    StorageAccessManageApp.open(initialGroup, {
+      candidateActors,
+      onAdd: async (entries) => {
+        const freshLocation = this.#syncSelectedLocation();
+        if (!freshLocation) return null;
+        const updatedStorage = foundry.utils.deepClone(freshLocation.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+        const targetGroup = updatedStorage.groups?.find(g => g.id === groupId);
+        if (!targetGroup) return null;
+        targetGroup.access = [...getGroupAccessList(targetGroup), ...entries];
+        await this.#saveEntryData(this._activeTab, updatedStorage);
+        return previewGroup(updatedStorage);
+      },
+      onRemove: async (actorId) => {
+        const freshLocation = this.#syncSelectedLocation();
+        if (!freshLocation) return null;
+        const updatedStorage = foundry.utils.deepClone(freshLocation.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+        const targetGroup = updatedStorage.groups?.find(g => g.id === groupId);
+        if (!targetGroup) return null;
+        const list = getGroupAccessList(targetGroup);
+        const listEntry = list.find(a => a.actorId === actorId);
+        if (!listEntry || listEntry.level === "primary") return null;
+        targetGroup.access = list.filter(a => a.actorId !== actorId);
+        await this.#saveEntryData(this._activeTab, updatedStorage);
+        return previewGroup(updatedStorage);
+      }
+    });
+  }
+
+  static async #onGiveToActor(event, target) {
+    const itemId = target.dataset.itemId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const item = (storage.items ?? []).find(i => i.id === itemId);
+    if (!item) return;
+    if (!game.user.isGM && !game.actors.get(item.depositedByActorId)?.isOwner) return;
+    const group = (storage.groups ?? []).find(g => g.id === item.groupId);
+    if (!group) return;
+    const eligible = getGroupAccessList(group)
+      .map(a => a.actorId)
+      .filter(id => id !== item.depositedByActorId)
+      .map(id => game.actors.get(id))
+      .filter(Boolean);
+    if (!eligible.length) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.item.noEligibleRecipients"));
+      return;
+    }
+    const chosen = await promptActorChoice(eligible, { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.item.giveToActorPromptTitle") });
+    if (!chosen) return;
+    item.ownership = { mode: "assigned", assignedToActorId: chosen.id, assignedToActorName: chosen.name };
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  static async #onResetItemOwnership(event, target) {
+    const itemId = target.dataset.itemId;
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const item = (storage.items ?? []).find(i => i.id === itemId);
+    if (!item) return;
+    if (!game.user.isGM && !game.actors.get(item.depositedByActorId)?.isOwner) return;
+    item.ownership = { mode: "private", assignedToActorId: null, assignedToActorName: null };
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  #wireStorageDropZones() { wireStorageDropZones(this.element, (e, zone) => this.#onStorageDrop(e, zone)); }
+
+  /** Clicking a Storage item table column header re-sorts its rows client-side. No save, no re-render. */
+  #wireStorageItemSort() { wireStorageItemSort(this.element); }
+
+  /** Filter a Storage item table's rows by name as the GM/player types. */
+  #wireStorageItemFilter() { wireStorageItemFilter(this.element); }
+
+  #wireStorageAccessibleCheckboxes() { wireStorageAccessibleCheckboxes(this.element, (itemId, checked) => this.#onToggleGroupAccessible(itemId, checked)); }
+
+  async #onToggleGroupAccessible(itemId, checked) {
+    const location = this.#syncSelectedLocation();
+    if (!location || !this._activeTab) return;
+    const storage = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const item = (storage.items ?? []).find(i => i.id === itemId);
+    if (!item) return;
+    if (!game.user.isGM && !game.actors.get(item.depositedByActorId)?.isOwner) return;
+    item.ownership = checked
+      ? { mode: "group", assignedToActorId: null, assignedToActorName: null }
+      : { mode: "private", assignedToActorId: null, assignedToActorName: null };
+    await this.#saveEntryData(this._activeTab, storage);
+  }
+
+  async #onStorageDrop(event, zone) {
+    event.preventDefault();
+    zone.classList.remove('drag-over');
+    if (!this._activeTab) return;
+    let data;
+    try { data = JSON.parse(event.dataTransfer.getData('text/plain')); } catch { return; }
+    if (data?.type !== 'Item') return;
+    const item = await fromUuid(data.uuid).catch(() => null);
+    if (!item?.actor) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.notOwnedItem"));
+      return;
+    }
+    if (!game.user.isGM && !item.actor.testUserPermission(game.user, "OWNER")) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.notYourItem"));
+      return;
+    }
+
+    const location = this.#syncSelectedLocation();
+    if (!location) return;
+    const groupId = zone.dataset.groupId;
+    const storage  = foundry.utils.deepClone(location.typeData?.[this._activeTab] ?? { storageTypes: [], groups: [], items: [] });
+    const group    = (storage.groups ?? []).find(g => g.id === groupId);
+    if (!group) return;
+    if (!game.user.isGM && !getGroupAccessList(group).some(a => a.actorId === item.actor.id)) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.noGroupAccess"));
+      return;
+    }
+
+    const available = foundry.utils.getProperty(item, 'system.quantity') ?? 1;
+    let qty = available;
+    if (available > 1) {
+      qty = await promptQuantity(available, { title: game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.depositQuantityTitle") });
+      if (!qty) return;
+    }
+
+    const itemData = item.toObject();
+    const storageType = (storage.storageTypes ?? []).find(st => st.id === group.storageTypeId) ?? null;
+    const usedWeight   = computeGroupUsedWeight(storage.items, group.id);
+    const addedWeight  = computeItemWeight(itemData, qty);
+    if (wouldExceedCapacity(storageType, usedWeight, addedWeight)) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.storage.overCapacity"));
+      return;
+    }
+
+    if (qty >= available) await item.delete();
+    else await item.update({ 'system.quantity': available - qty });
+
+    foundry.utils.setProperty(itemData, 'system.quantity', qty);
+    storage.items ??= [];
+    const existingEntry = findMatchingStoredItem(storage.items, group.id, item.actor.id, itemData);
+    if (existingEntry) {
+      existingEntry.quantity += qty;
+    } else {
+      storage.items.push({
+        id: foundry.utils.randomID(),
+        groupId,
+        itemData,
+        quantity: qty,
+        depositedByActorId:   item.actor.id,
+        depositedByActorName: item.actor.name,
+        depositedAt:           game.time.worldTime,
+        ownership: { mode: "private", assignedToActorId: null, assignedToActorName: null }
+      });
+    }
+
+    await this.#saveEntryData(this._activeTab, storage);
   }
 
   #wireActorWidgets() {
@@ -1382,79 +1986,20 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
         this.render({ parts: ["content"] });
       });
     }
+
+    this.#wireStorageAccessBadges(signal);
   }
 
-  #wireActorDropdown(widget, signal, onSelect) {
-    const trigger = widget.querySelector('.ssm-actor-dropdown-trigger');
-    const list    = widget.querySelector('.ssm-actor-dropdown-list');
-    if (!trigger || !list) return;
+  /**
+   * Read-only "who has access" dropdown on each Storage Area's header badge. Body-mounted like the
+   * actor dropdowns above, reusing the same signal/cleanup array — this is the established mechanism
+   * for any body-mounted, click-to-toggle element tied to this app's render cycle.
+   */
+  #wireStorageAccessBadges(signal) { wireStorageAccessBadges(this.element, signal, this.#actorDropdownEls); }
 
-    document.body.appendChild(list);
-    this.#actorDropdownEls.push(list);
+  #wireActorDropdown(widget, signal, onSelect) { wireActorDropdown(widget, signal, onSelect, this.#actorDropdownEls); }
 
-    const position = () => {
-      const r = trigger.getBoundingClientRect();
-      list.style.top      = `${r.bottom + 2}px`;
-      list.style.left     = `${r.left}px`;
-      list.style.minWidth = `${r.width}px`;
-    };
-    const open  = () => { position(); list.classList.add('is-open'); list.querySelector('.ssm-actor-dropdown-search')?.focus(); };
-    const close = () => list.classList.remove('is-open');
-
-    trigger.addEventListener('click', e => { e.stopPropagation(); list.classList.contains('is-open') ? close() : open(); }, { signal });
-    document.addEventListener('click', close, { signal });
-    list.addEventListener('click', e => e.stopPropagation(), { signal });
-
-    list.querySelector('.ssm-actor-dropdown-search')?.addEventListener('input', e => {
-      const q = e.target.value.toLowerCase();
-      list.querySelectorAll('.ssm-actor-option').forEach(opt => {
-        if (opt.classList.contains('ssm-actor-option-empty')) { opt.style.display = ''; return; }
-        opt.style.display = (!q || opt.textContent.trim().toLowerCase().includes(q)) ? '' : 'none';
-      });
-    }, { signal });
-
-    list.querySelectorAll('.ssm-actor-option').forEach(opt => {
-      opt.addEventListener('click', () => { onSelect(opt.dataset.actorId || null); close(); }, { signal });
-    });
-  }
-
-  #wireActorFilterMenu(btn, actorFilter, signal, onApply) {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      document.querySelector('.ssm-actor-filter-menu')?.remove();
-
-      const types = Object.entries(CONFIG.Actor.typeLabels ?? {}).map(([id, label]) => ({
-        id,
-        label: typeof label === 'string' ? game.i18n.localize(label) : id,
-        checked: !actorFilter.types || actorFilter.types.has(id)
-      }));
-
-      const menu = document.createElement('div');
-      menu.className = 'ssm-actor-filter-menu';
-      menu.innerHTML = `
-        <label class="ssm-af-row"><input type="checkbox" class="ssm-af-player-owned"${actorFilter.playerOwned ? ' checked' : ''}> ${game.i18n.localize('SANDBOX_SETTLEMENT_MANAGER.actor.playerOwned')}</label>
-        <hr class="ssm-af-divider">
-        ${types.map(t => `<label class="ssm-af-row"><input type="checkbox" class="ssm-af-type" data-type="${t.id}"${t.checked ? ' checked' : ''}> ${t.label}</label>`).join('')}
-      `;
-
-      const rect = btn.getBoundingClientRect();
-      menu.style.position = 'fixed';
-      menu.style.top  = `${rect.bottom + 2}px`;
-      menu.style.left = `${rect.left}px`;
-      document.body.appendChild(menu);
-
-      menu.addEventListener('click', e => e.stopPropagation());
-      menu.addEventListener('change', () => {
-        const playerOwned  = menu.querySelector('.ssm-af-player-owned')?.checked ?? true;
-        const typeCbs      = [...menu.querySelectorAll('.ssm-af-type')];
-        const allChecked   = typeCbs.every(cb => cb.checked);
-        const checkedTypes = typeCbs.filter(cb => cb.checked).map(cb => cb.dataset.type);
-        onApply({ playerOwned, types: allChecked ? null : (checkedTypes.length ? new Set(checkedTypes) : null) });
-      });
-
-      document.addEventListener('click', () => menu.remove(), { once: true, signal });
-    }, { signal });
-  }
+  #wireActorFilterMenu(btn, actorFilter, signal, onApply) { wireActorFilterMenu(btn, actorFilter, signal, onApply); }
 
   static async #onWithdrawDeposit(event, target) {
     if (!this._bankActorId) return;
@@ -1465,8 +2010,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     try { depositIds = JSON.parse(target.dataset.depositIds); } catch { return; }
     if (!depositIds?.length) return;
 
-    const currencyConfig  = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies      = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
     const location        = this.#syncSelectedLocation();
     if (!location) return;
     const bankRaw         = location.typeData?.[this._activeTab] ?? {};
@@ -1525,8 +2069,7 @@ export class SettlementManageApp extends HandlebarsApplicationMixin(ApplicationV
     try { depositIds = JSON.parse(target.dataset.depositIds); } catch { return; }
     if (!depositIds?.length) return;
 
-    const currencyConfig  = game.settings.get(MODULE_ID, SETTINGS.CURRENCY_CONFIG);
-    const currencies      = currencyConfig.currencies ?? [];
+    const { currencies } = getCurrencyContext();
     const location        = this.#syncSelectedLocation();
     if (!location) return;
     const bankRaw         = location.typeData?.[this._activeTab] ?? {};

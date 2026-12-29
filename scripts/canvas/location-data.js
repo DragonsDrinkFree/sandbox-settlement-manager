@@ -14,7 +14,7 @@
  * (single-location vs scene-array); these builders only return `_needsSave` / `_updated*`.
  */
 
-import { MODULE_ID, FLAGS, SETTINGS, LOCATION_TYPE_IDS, getTypeEntries } from "../constants.js";
+import { MODULE_ID, FLAGS, SETTINGS, LOCATION_TYPE_IDS, LOCAL_STORAGE_LINK_ID, getTypeEntries } from "../constants.js";
 import { secondsToComponents, getWorldTimeConfig } from "../time/world-time.js";
 import { readItemAttributes } from "../utils/item-utils.js";
 import {
@@ -24,6 +24,9 @@ import {
 import { findEffectiveRule, computeSalePrice } from "./purchasing-utils.js";
 import { isOverridden, instanceFromTemplate, snapshot, TEMPLATE_FIELDS } from "./template-link.js";
 import { accrueLoan, computeOwedCoins } from "../utils/loan-utils.js";
+import { accrueStorageRent, resolveRentalPricing, availablePeriodUnits } from "../utils/rental-utils.js";
+import { contractTermsLabel } from "../utils/contract-utils.js";
+import { computeItemWeight, computeGroupUsedWeight, resolveEffectivePolicy, canRetrieve, getGroupAccessList, canManageGuests, resolveInstanceStorageType } from "../utils/storage-utils.js";
 
 /** The configured location sub-type map, guarded against the legacy array/undefined shape. */
 export function getSubTypeMap() {
@@ -51,7 +54,16 @@ export function buildEntryTypeData(typeId, subType) {
       lodgingPriceVarIndividual: innTpl.lodgingPriceVarIndividual ?? false,
       lodgingPriceVarRounding:   innTpl.lodgingPriceVarRounding   ?? "same",
       lodgingRefreshCadence:     innTpl.lodgingRefreshCadence     ?? "weekly",
-      lodgingLastRefreshed:      null
+      lodgingLastRefreshed:      null,
+      // Which Storage template this Inn offers rooms from, and (once attached) which Storage entry
+      // on this same Location it's linked to — instance-local, not part of TEMPLATE_FIELDS.lodging
+      // (same non-diffed treatment as the Bank's linkedStorageTemplateId). linkedStorageTemplateId
+      // must be copied here, not left for the attach-site caller: it's what the Edit Setup dropdown
+      // reads to show the template as attached, whereas linkedStorageEntryId only matters once a
+      // Storage tab actually needs to be found — omitting it left a freshly-placed Inn showing "None"
+      // until a GM re-picked the same template by hand.
+      linkedStorageTemplateId:   innTpl.linkedStorageTemplateId ?? null,
+      linkedStorageEntryId:      null
     };
   }
   if (typeId === LOCATION_TYPE_IDS.MERCHANT) {
@@ -81,9 +93,126 @@ export function buildEntryTypeData(typeId, subType) {
       exchangeFee:     tpl.exchangeFee  ?? 0,
       depositSettings: tpl.depositSettings ?? { global: false, depositFee: 0, minDepositDays: 0, earlyWithdrawalFee: 0 }
     };
-    return { ...bankSettings, _templateValues: snapshot(bankSettings, TEMPLATE_FIELDS.bank), deposits: [], loans: [] };
+    return {
+      ...bankSettings,
+      _templateValues: snapshot(bankSettings, TEMPLATE_FIELDS.bank),
+      deposits: [],
+      loans: [],
+      // Which Storage template this Bank offers rentals from, and (once attached) which Storage
+      // entry on this same Location it's linked to — instance-local, not part of TEMPLATE_FIELDS.bank
+      // (same non-diffed treatment as the Inn's linkedStorageTemplateId).
+      linkedStorageTemplateId: tpl.linkedStorageTemplateId ?? null,
+      linkedStorageEntryId:    null,
+      storageRentalOptions: (tpl.storageRentalOptions ?? []).map(o => instanceFromTemplate(o, TEMPLATE_FIELDS.storageRentalOption)),
+      rentals: []
+    };
+  }
+  if (typeId === LOCATION_TYPE_IDS.STORAGE) {
+    const tpl = subType?.typeData?.storage ?? {};
+    return {
+      storageTypes: (tpl.storageTypes ?? []).map(st => instanceFromTemplate(st, TEMPLATE_FIELDS.storageType)),
+      groups: [],
+      items: []
+    };
+  }
+  if (typeId === LOCATION_TYPE_IDS.STABLE) {
+    const tpl = subType?.typeData?.stable ?? {};
+    return {
+      stockType:            tpl.stockType        ?? "percent",
+      restockFrequency:     tpl.restockFrequency ?? "weekly",
+      _tplStockType:        tpl.stockType        ?? "percent",
+      _tplRestockFrequency: tpl.restockFrequency ?? "weekly",
+      priceVarMin:            tpl.priceVarMin        ?? 0,
+      priceVarMax:            tpl.priceVarMax        ?? 0,
+      priceVarIndividual:     tpl.priceVarIndividual ?? false,
+      priceVarRounding:       tpl.priceVarRounding   ?? "same",
+      _tplPriceVarMin:        tpl.priceVarMin        ?? 0,
+      _tplPriceVarMax:        tpl.priceVarMax        ?? 0,
+      _tplPriceVarIndividual: tpl.priceVarIndividual ?? false,
+      _tplPriceVarRounding:   tpl.priceVarRounding   ?? "same",
+      lastRestocked:        null,
+      contractType:         tpl.contractType ?? "purchase",
+      namingTemplates:      foundry.utils.deepClone(tpl.namingTemplates ?? []),
+      stableStock: (tpl.stableStock ?? []).map(s => instanceFromTemplate(s, TEMPLATE_FIELDS.stableAnimal, { quantity: null }))
+    };
   }
   return {};
+}
+
+/**
+ * Given an already-resolved Storage template id, ensure `entries` has a matching Storage entry —
+ * reusing one already attached from that same Storage template if present, otherwise pushing a new
+ * one. Mutates `entries` in place (push only, never removes). Returns the Storage entry's id, or
+ * null if `linkedTemplateId` is null.
+ */
+export function ensureStorageEntryForTemplate(entries, linkedTemplateId) {
+  if (!linkedTemplateId) return null;
+
+  // The sentinel means "this Location's own bare Storage entry" (added with no sub-type template),
+  // not a global template id — resolve it directly rather than matching/creating by subTypeId.
+  if (linkedTemplateId === LOCAL_STORAGE_LINK_ID) {
+    return entries.find(e => e.typeId === LOCATION_TYPE_IDS.STORAGE && !e.subTypeId)?.id ?? null;
+  }
+
+  const existing = entries.find(e => e.typeId === LOCATION_TYPE_IDS.STORAGE && e.subTypeId === linkedTemplateId);
+  if (existing) return existing.id;
+
+  const newEntry = { id: foundry.utils.randomID(), typeId: LOCATION_TYPE_IDS.STORAGE, subTypeId: linkedTemplateId };
+  entries.push(newEntry);
+  return newEntry.id;
+}
+
+/**
+ * The Location's own ad-hoc Storage entry — one attached directly via the type picker with no
+ * sub-type template chosen, as opposed to one instantiated from a global Storage template. At most
+ * one can exist per Location (the type-picker dedups by typeId::subTypeId, and a bare entry's key is
+ * typeId::"" either way). Lets an Inn/Bank on this same Location link straight to it, via
+ * LOCAL_STORAGE_LINK_ID, instead of only being able to pick from global templates. Returns null if
+ * this Location has no bare Storage entry.
+ */
+export function findLocalStorageEntry(location) {
+  const entry = getTypeEntries(location).find(e => e.typeId === LOCATION_TYPE_IDS.STORAGE && !e.subTypeId);
+  if (!entry) return null;
+  return { id: entry.id, storageTypes: location.typeData?.[entry.id]?.storageTypes ?? [] };
+}
+
+/**
+ * If `typeId`/`subTypeId` is an Inn or Bank template with a linked Storage template, ensure a
+ * matching Storage entry exists in `entries` (see ensureStorageEntryForTemplate). Forward-only by
+ * design: only called at the moment an Inn/Bank entry is newly attached, never re-checked for
+ * pre-existing entries (see reconcileLinkedStorageForEntry for that). Returns the Storage entry's
+ * id, or null if this isn't a linked Inn/Bank. Inn stores its link flat on typeData; Bank nests all
+ * its template fields under typeData.bank, so the link lives at typeData.bank.linkedStorageTemplateId.
+ */
+export function ensureLinkedStorageEntry(entries, typeId, subTypeId, subTypeMap) {
+  const subType = (subTypeMap[typeId] ?? []).find(s => s.id === subTypeId);
+  const linkedTemplateId =
+    typeId === LOCATION_TYPE_IDS.INN  ? (subType?.typeData?.linkedStorageTemplateId ?? null) :
+    typeId === LOCATION_TYPE_IDS.BANK ? (subType?.typeData?.bank?.linkedStorageTemplateId ?? null) :
+    null;
+  return ensureStorageEntryForTemplate(entries, linkedTemplateId);
+}
+
+/**
+ * After saving an Inn or Bank entry's own local config (SubTypeEditApp.openForEntry), ensure its
+ * linkedStorageTemplateId (if any) has a matching Storage entry attached to this Location — reusing
+ * one already attached if present, else creating a new typeEntries item. Mutates
+ * `location.typeEntries` in place and stamps `entryResult.linkedStorageEntryId`. Returns
+ * { id, data, typeEntries } describing a brand-new Storage entry that still needs its typeData
+ * persisted by the caller, or null if nothing new is needed (already linked, or no link configured).
+ * Type-agnostic — only reads/writes `entryResult`'s flat linkedStorageTemplateId/linkedStorageEntryId
+ * fields, which both Inn and Bank instance data carry.
+ */
+export function reconcileLinkedStorageForEntry(location, entryResult, subTypeMap) {
+  const entries = getTypeEntries(location);
+  const linkedStorageEntryId = ensureStorageEntryForTemplate(entries, entryResult.linkedStorageTemplateId ?? null);
+  entryResult.linkedStorageEntryId = linkedStorageEntryId;
+  location.typeEntries = entries;
+  if (!linkedStorageEntryId || location.typeData?.[linkedStorageEntryId]) return null;
+
+  const storageEntry = entries.find(e => e.id === linkedStorageEntryId);
+  const storageSubType = (subTypeMap[LOCATION_TYPE_IDS.STORAGE] ?? []).find(s => s.id === storageEntry?.subTypeId);
+  return { id: linkedStorageEntryId, data: buildEntryTypeData(LOCATION_TYPE_IDS.STORAGE, storageSubType), typeEntries: entries };
 }
 
 /** Collapse an actor's deposits into a single matured row plus per-deposit unmatured rows. */
@@ -164,12 +293,57 @@ export function buildLoanDisplayList(loans, now, secondsPerDay, currencies) {
 }
 
 /**
+ * Turn a Bank's raw storage-rental records into display rows. Delinquent rentals are accrued
+ * on-read (pure) to show the current owed amount growing period-by-period — payments/mutations
+ * persist elsewhere, this only derives what to display, so it never writes.
+ */
+export function buildRentalDisplayList(location, bank, now, currencies) {
+  const periodLabelKey = { day: "day", week: "week", month: "month" };
+  const storageData  = location.typeData?.[bank.linkedStorageEntryId];
+  const storageTypes = storageData?.storageTypes ?? [];
+  return (bank.rentals ?? []).map(raw => {
+    const feeStandard = costInStandard({ currencyId: raw.feeCurrencyId, amount: raw.feeAmount }, currencies);
+    const rental = accrueStorageRent(raw, now, feeStandard);
+    const periodLabel = game.i18n.localize(`SANDBOX_SETTLEMENT_MANAGER.bank.loans.period.${periodLabelKey[rental.periodUnit] ?? "week"}`);
+    const feeLabel = game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.feePerPeriod", {
+      fee: formatAmounts({ [rental.feeCurrencyId]: rental.feeAmount }, currencies), period: periodLabel
+    });
+    const storageTypeName = storageTypes.find(st => st.id === rental.storageTypeId)?.name ?? "—";
+    const areaName = storageData?.groups?.find(g => g.id === rental.groupId)?.name ?? "—";
+    const isDelinquent = rental.status === "delinquent";
+    const common = {
+      id:         rental.id,
+      actorId:    rental.actorId,
+      actorName:  rental.actorName,
+      groupId:    rental.groupId,
+      status:     rental.status,
+      isDelinquent,
+      areaName,
+      storageTypeName,
+      feeLabel
+    };
+    if (isDelinquent) {
+      const feeCurrency = currencies.find(c => c.id === rental.feeCurrencyId);
+      const periodsOwed = feeStandard > 1e-9 ? Math.max(0, Math.round(rental.owedStandard / feeStandard)) : 0;
+      return { ...common, owedLabel: `${periodsOwed * rental.feeAmount} ${feeCurrency?.abbreviation ?? "?"}` };
+    }
+    const remaining = (rental.paidThroughAt ?? now) - now;
+    const paidThroughLabel = remaining <= 0
+      ? game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.dueNow")
+      : (() => { const { totalDays, hour, minute } = secondsToComponents(remaining); return `${totalDays}d ${hour}h ${String(minute).padStart(2, "0")}m`; })();
+    return { ...common, paidThroughLabel };
+  });
+}
+
+/**
  * Re-roll each inventory item's stock in place: an availability check (x-in-6 die or percent chance)
  * decides whether the item is in stock this cycle, then a stock formula (if any) sets the quantity —
- * items with no formula show ∞ (null) when available or 0 when sold out. Shared by the passive
- * restock timer in buildMerchantData and the GM's manual "Refresh Stock" action so both roll identically.
+ * items with no formula show ∞ (null) when available or 0 when sold out. Field-agnostic (only reads
+ * price/stockAvailability/stockFormula/quantity), shared by both Merchant and Stable's passive restock
+ * timer (in buildMerchantData/buildStableData) and their GM manual "Force Restock" actions, so every
+ * caller rolls identically.
  */
-export async function rollMerchantRestock(inventory, stockType) {
+export async function rollStockAvailability(inventory, stockType) {
   for (const item of inventory) {
     const hasFormula = !!(item.stockFormula ?? "").trim();
     const avail = stockType === "x-in-6"
@@ -201,7 +375,17 @@ function pickPct(min = 0, max = 0) {
  */
 function computeAdjustedPrice(basePrice, pct, rounding, currencies) {
   const base     = currencies.find(c => c.id === basePrice.currencyId);
-  const baseRate = parseExchangeRate(base?.exchangeRate) || 1;
+  // The item's currency was deleted from the config. There's no denomination to round against, so
+  // leave the authored price untouched rather than dereferencing `base` below — this runs inside
+  // buildMerchantData on every render, and throwing here blanks the whole tab.
+  if (!base) {
+    return {
+      currencyId: basePrice.currencyId,
+      amount:     basePrice.amount,
+      coins:      { [basePrice.currencyId]: basePrice.amount }
+    };
+  }
+  const baseRate = parseExchangeRate(base.exchangeRate) || 1;
   const rawStd   = basePrice.amount * (1 + pct / 100) * baseRate;
 
   const lowerDenoms = currencies.filter(c => parseExchangeRate(c.exchangeRate) < baseRate);
@@ -387,7 +571,7 @@ export async function buildMerchantData(entry, location, currencies, isGM = true
   let workingProfile = null;
 
   if (restockDue) {
-    await rollMerchantRestock(workingInventory, stockType);
+    await rollStockAvailability(workingInventory, stockType);
     applyPriceVariation(workingInventory, readPriceVarConfig(merchant), currencies);
     workingProfile = rollMerchantBuyRates(foundry.utils.deepClone(merchant.purchasingProfile ?? []));
     _needsSave = true;
@@ -559,6 +743,22 @@ export function buildBankData(app, entry, location, currencies) {
   const actorLoans = app._bankActorId ? rawLoans.filter(l => l.actorId === app._bankActorId) : [];
   const processedLoans = buildLoanDisplayList(actorLoans, now, secondsPerDay, currencies);
 
+  const allProcessedRentals = buildRentalDisplayList(location, bankRaw, now, currencies);
+  const processedRentals = app._bankActorId ? allProcessedRentals.filter(r => r.actorId === app._bankActorId) : [];
+  // One row per option per offered rate, matching what the rent picker lists.
+  const storageRentalOptionRows = (bankRaw.storageRentalOptions ?? []).flatMap(o => {
+    const pricing     = resolveRentalPricing(o);
+    const storageType = resolveInstanceStorageType(location.typeData?.[bankRaw.linkedStorageEntryId]?.storageTypes, o.storageTypeId);
+    return availablePeriodUnits(pricing.minPeriodUnit).map(unit => ({
+      id: `${o.id}::${unit}`,
+      label: game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.bank.storageRentals.optionLabel", {
+        name: storageType?.name ?? "—",
+        fee: formatAmounts({ [pricing[unit].currencyId]: pricing[unit].amount }, currencies),
+        period: game.i18n.localize(`SANDBOX_SETTLEMENT_MANAGER.bank.loans.period.${unit}`)
+      })
+    }));
+  });
+
   return {
     doesExchange,
     exchangeFee,
@@ -576,11 +776,178 @@ export function buildBankData(app, entry, location, currencies) {
     depositsTotal,
     processedLoans,
     hasLoans: processedLoans.length > 0,
+    processedRentals,
+    hasRentals: processedRentals.length > 0,
+    storageRentalOptions: storageRentalOptionRows,
+    hasStorageRentalOptions: storageRentalOptionRows.length > 0,
     isOverridden: settingsOverridden,
     hasTemplate,
     isGM: game.user.isGM,
     selectedActorName: game.actors.get(app._bankActorId)?.name ?? null,
     filterActive: game.user.isGM && (!app._bankActorFilter.playerOwned || app._bankActorFilter.types !== null)
+  };
+}
+
+/**
+ * Build storage display data: resolved storage types (with override flags), and — for the
+ * groups the current user can see — effective retrieval policy, used/total weight, and items
+ * grouped by depositor (so cooperative players can see who put what in). GM sees every group;
+ * a non-GM sees only groups where one of their owned actors is on the access list.
+ */
+export function buildStorageData(app, entry, location) {
+  const storage = location.typeData?.[entry.id] ?? { storageTypes: [], groups: [], items: [] };
+
+  const storageTypes = (storage.storageTypes ?? []).map(st => ({
+    ...st,
+    weightLimitLabel: (st.weightLimit === null || st.weightLimit === undefined) ? "∞" : st.weightLimit,
+    overridden: isOverridden(st, TEMPLATE_FIELDS.storageType)
+  }));
+
+  const isGM = game.user.isGM;
+  const myActorIds = game.actors.filter(a => a.testUserPermission(game.user, "OWNER")).map(a => a.id);
+
+  const visibleGroups = isGM
+    ? (storage.groups ?? [])
+    : (storage.groups ?? []).filter(g => getGroupAccessList(g).some(a => myActorIds.includes(a.actorId)));
+
+  const groups = visibleGroups.map(group => {
+    const storageType = storageTypes.find(st => st.id === group.storageTypeId) ?? null;
+    const effectivePolicy = resolveEffectivePolicy(group, storageType);
+    const usedWeight = computeGroupUsedWeight(storage.items, group.id);
+    const weightLabel = !storageType
+      ? "—"
+      : (storageType.weightLimit === null || storageType.weightLimit === undefined)
+        ? `${usedWeight} / ∞`
+        : `${usedWeight} / ${storageType.weightLimit}`;
+
+    const groupItems = (storage.items ?? []).filter(i => i.groupId === group.id).map(item => {
+      const takeableByMyActors = game.actors
+        .filter(a => a.isOwner && canRetrieve(item, group, storageType, a.id))
+        .map(a => ({ id: a.id, name: a.name }));
+      const ownershipMode = item.ownership?.mode ?? "private";
+      return {
+        ...item,
+        itemName:            item.itemData?.name ?? "",
+        depositorName:       item.depositedByActorName ?? "",
+        weight:              computeItemWeight(item.itemData, item.quantity),
+        showQuantity:        (item.quantity ?? 1) > 1,
+        canTake:             takeableByMyActors.length > 0,
+        takeableByMyActors,
+        canManageOwnership:  isGM || myActorIds.includes(item.depositedByActorId),
+        isGM,
+        isGroupProperty:     ownershipMode === "group",
+        isAssigned:          ownershipMode === "assigned",
+        // "group" mode is conveyed by the Group Accessible checkbox itself — no separate badge needed.
+        ownershipLabel: ownershipMode === "assigned"
+          ? game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.storage.item.assignedBadge", { name: item.ownership?.assignedToActorName ?? "?" })
+          : null
+      };
+    });
+
+    const byDepositor = new Map();
+    for (const item of groupItems) {
+      const key = item.depositedByActorId ?? "";
+      if (!byDepositor.has(key)) {
+        byDepositor.set(key, { actorId: item.depositedByActorId, actorName: item.depositorName, items: [] });
+      }
+      byDepositor.get(key).items.push(item);
+    }
+
+    return {
+      id:                      group.id,
+      name:                    group.name,
+      storageTypeId:           group.storageTypeId,
+      storageTypeName:         storageType?.name ?? "—",
+      policyTooltip: `${game.i18n.format("SANDBOX_SETTLEMENT_MANAGER.storage.group.currentPolicy", {
+        policy: game.i18n.localize(effectivePolicy === "anyone" ? "SANDBOX_SETTLEMENT_MANAGER.storage.policyAnyone" : "SANDBOX_SETTLEMENT_MANAGER.storage.policyDepositorOnly")
+      })}<br><br>${game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.help.retrievalPolicy")}`,
+      access: getGroupAccessList(group).map(a => ({
+        actorId:   a.actorId,
+        actorName: game.actors.get(a.actorId)?.name ?? "?",
+        level:     a.level,
+        isPrimary: a.level === "primary"
+      })).sort((a, b) => (a.isPrimary === b.isPrimary) ? a.actorName.localeCompare(b.actorName) : (a.isPrimary ? -1 : 1)),
+      canManageGuests:         isGM || canManageGuests(group, myActorIds),
+      note:                    group.note ?? "",
+      hasNote:                 !!(group.note && group.note.trim()),
+      retrievalPolicyOverride: group.retrievalPolicyOverride ?? null,
+      effectivePolicy,
+      usedWeight,
+      weightLabel,
+      itemCount:               groupItems.length,
+      depositors:              [...byDepositor.values()]
+    };
+  });
+
+  return {
+    storageTypes,
+    hasStorageTypes: storageTypes.length > 0,
+    groups,
+    hasGroups: groups.length > 0,
+    isGM
+  };
+}
+
+/**
+ * Build Stable display data, restocking if due (GM only) — mirrors buildMerchantData's passive
+ * restock/price-variation logic (rollStockAvailability + applyPriceVariation), and Merchant's
+ * settlement-size display gate. Display name/image are cached on each listing at drag-time (see
+ * #wireStableDragDrop in sub-type-edit.js), so this never needs to resolve the source Actor live.
+ * Returns `_needsSave` / `_updatedStable`; the caller persists via its own #saveEntryData.
+ */
+export async function buildStableData(entry, location, currencies, isGM = true) {
+  const stable        = location.typeData?.[entry.id] ?? { stableStock: [] };
+  const stockType        = stable.stockType        ?? "percent";
+  const restockFrequency = stable.restockFrequency ?? "weekly";
+  const contractType     = stable.contractType     ?? "purchase";
+  const isContract       = contractType === "contract";
+
+  const settlementTypes       = game.settings.get(MODULE_ID, SETTINGS.SETTLEMENT_TYPES) ?? [];
+  const currentSettlementType = canvas.scene?.getFlag(MODULE_ID, FLAGS.SETTLEMENT_TYPE) ?? "";
+  const currentSettlementIdx  = settlementTypes.findIndex(t => t.name === currentSettlementType);
+
+  const { hoursPerDay, daysPerWeek } = getWorldTimeConfig();
+  const spd         = hoursPerDay * 3600;
+  const cadenceSecs = { daily: spd, weekly: spd * daysPerWeek, monthly: spd * daysPerWeek * 4 }[restockFrequency] ?? spd;
+  const restockDue  = isGM && (stable.lastRestocked == null || game.time.worldTime >= stable.lastRestocked + cadenceSecs);
+
+  let _needsSave = false;
+  const workingStock = foundry.utils.deepClone(stable.stableStock ?? []);
+
+  if (restockDue) {
+    await rollStockAvailability(workingStock, stockType);
+    applyPriceVariation(workingStock, readPriceVarConfig(stable), currencies);
+    _needsSave = true;
+  }
+
+  const displayStock = workingStock.filter(s => {
+    const min = s.minSettlementSize ?? "";
+    if (!min) return true;
+    const minIdx = settlementTypes.findIndex(t => t.name === min);
+    return minIdx === -1 || currentSettlementIdx >= minIdx;
+  });
+
+  const stableStock = displayStock.map(s => ({
+    ...s,
+    priceLabel: s.currentPrice?.coins
+      ? formatAmounts(s.currentPrice.coins, currencies)
+      : (s.price ? formatAmounts({ [s.price.currencyId]: s.price.amount }, currencies) : "—"),
+    contractTermsLabel: contractTermsLabel(s.contractTerms ?? "wages"),
+    stockLabel: s.quantity == null ? "∞" : String(s.quantity),
+    isSoldOut: s.quantity === 0,
+    overridden: isOverridden(s, TEMPLATE_FIELDS.stableAnimal)
+  })).filter(s => isGM || !s.isSoldOut);
+
+  const updatedStable = { ...stable, stableStock: workingStock, lastRestocked: game.time.worldTime };
+
+  return {
+    stableStock,
+    hasStock: stableStock.length > 0,
+    isGM,
+    contractType,
+    isContract,
+    _needsSave,
+    _updatedStable: updatedStable
   };
 }
 
@@ -645,13 +1012,22 @@ export function buildInnData(entry, location, currencies, isGM = true) {
         return actor?.testUserPermission(game.user, "OWNER");
       });
 
+  // Areas auto-created for a booking are linked by entry.storageGroupId. It's null for bookings
+  // made before storage was configured, for lodgings with no storageConfig, and for GM-added
+  // bookings with no actor — and the Area itself can be deleted from the Storage tab afterwards,
+  // so both the missing-id and missing-group cases fall back to an em dash.
+  const storageGroups = location.typeData?.[innRaw.linkedStorageEntryId]?.groups ?? [];
+
   const ledger = visibleLedger.map(e => {
     const remaining = e.expiresAt - worldTime;
     const isExpired = remaining <= 0;
     const timeRemainingLabel = isExpired
       ? game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.inn.expired")
       : (() => { const { totalDays, hour, minute } = secondsToComponents(remaining); return `${totalDays}d ${hour}h ${String(minute).padStart(2, "0")}m`; })();
-    return { ...e, isExpired, timeRemainingLabel };
+    const storageAreaName = e.storageGroupId
+      ? (storageGroups.find(g => g.id === e.storageGroupId)?.name ?? "—")
+      : "—";
+    return { ...e, isExpired, timeRemainingLabel, storageAreaName };
   });
 
   const menuData = buildMenuData(innRaw, currencies, isGM, daysPerWeek, hoursPerDay, worldTime);

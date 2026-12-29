@@ -73,6 +73,52 @@ class CartManager {
     this.#notify();
   }
 
+  /**
+   * Add a Stable listing to the cart. Stable listings now carry real stock like Merchant items
+   * (see rollStockAvailability), so this mirrors addMerchantItem's stock cap / merge-into-existing-
+   * line logic exactly — quantity > 1 buys that many independent copies on checkout.
+   */
+  addStableAnimal({ sceneId, locationId, locationName, entryId, listing }) {
+    const maxStock = typeof listing.quantity === 'number' ? listing.quantity : null;
+
+    if (maxStock === 0) {
+      ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.cart.outOfStock"));
+      return;
+    }
+
+    const existing = this.#items.find(i =>
+      i.type === 'stableAnimal' &&
+      i.sceneId === sceneId && i.locationId === locationId &&
+      (i.entryId ?? null) === (entryId ?? null) && i.listingId === listing.id
+    );
+    if (existing) {
+      if (maxStock !== null && existing.quantity >= maxStock) {
+        ui.notifications.warn(game.i18n.localize("SANDBOX_SETTLEMENT_MANAGER.cart.stockCapReached"));
+        return;
+      }
+      existing.quantity = maxStock !== null ? Math.min(existing.quantity + 1, maxStock) : existing.quantity + 1;
+      existing.maxStock = maxStock;
+      this.#notify();
+      return;
+    }
+
+    this.#items.push({
+      id: foundry.utils.randomID(),
+      type: 'stableAnimal',
+      sceneId,
+      locationId,
+      locationName,
+      entryId: entryId ?? null,
+      listingId: listing.id,
+      actorUuid: listing.actorUuid,
+      itemName: listing.name,
+      price: listing.price,
+      quantity: 1,
+      maxStock
+    });
+    this.#notify();
+  }
+
   /** Add an item being sold by the player to the cart. */
   addSellItem({ sceneId, locationId, locationName, actorId, actorName, actorItemId, itemName, itemLinkedUuid, salePrice }) {
     this.#items.push({
@@ -133,8 +179,8 @@ class CartManager {
     const item = this.#items.find(i => i.id === cartId);
     if (!item) return;
     Object.assign(item, updates);
-    // Clamp stock-limited merchant items to their available stock.
-    if (item.type === 'merchantItem' && typeof item.maxStock === 'number') {
+    // Clamp stock-limited merchant/stable items to their available stock.
+    if ((item.type === 'merchantItem' || item.type === 'stableAnimal') && typeof item.maxStock === 'number') {
       item.quantity = Math.max(1, Math.min(item.quantity, item.maxStock));
     }
     this.#notify();
@@ -171,7 +217,7 @@ class CartManager {
         return null;
       }
     }
-    if (item.type === 'menuItem' || item.type === 'merchantItem') {
+    if (item.type === 'menuItem' || item.type === 'merchantItem' || item.type === 'stableAnimal') {
       if (!item.price) return null;
       // No Math.round: a price-varied merchant item's `amount` may be fractional in its base
       // denomination (its exact value lives in the coin breakdown); rounding here would drop it.

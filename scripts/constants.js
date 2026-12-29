@@ -2,7 +2,6 @@
 // See reference: ApplicationV2-overlay-pattern.md
 
 export const MODULE_ID = "sandbox-settlement-manager";
-export const MODULE_TITLE = "Sandbox Settlement Manager";
 
 /** Flag keys stored on Documents. Usage: document.setFlag(MODULE_ID, FLAGS.KEY, value) */
 export const FLAGS = {
@@ -11,7 +10,8 @@ export const FLAGS = {
   SETTLEMENT_TYPE: "settlementType",
   LOCATIONS: "locations",
   GLOBAL_DEPOSITS: "globalDeposits",
-  LEDGER: "ledger"
+  LEDGER: "ledger",
+  CONTRACT: "contract"
 };
 
 /** Setting keys registered via game.settings.register. Usage: game.settings.get(MODULE_ID, SETTINGS.KEY) */
@@ -29,8 +29,18 @@ export const SETTINGS = {
 export const LOCATION_TYPE_IDS = {
   INN:           "inn",
   MERCHANT:      "merchant",
-  BANK:          "bank"
+  BANK:          "bank",
+  STORAGE:       "storage",
+  STABLE:        "stable"
 };
+
+/**
+ * linkedStorageTemplateId value meaning "this Location's own un-templated Storage entry" (one added
+ * directly from the type picker with no sub-type chosen), not a global template id. Read by
+ * ensureStorageEntryForTemplate (location-data.js) and by the Inn/Bank config UI's storage-template
+ * dropdowns (sub-type-edit.js).
+ */
+export const LOCAL_STORAGE_LINK_ID = "__local__";
 
 /**
  * Migration helper — reads typeEntries from any location regardless of storage generation.
@@ -98,5 +108,7 @@ export function migrateLocation(location) {
 export const CORE_LOCATION_TYPES = [
   { id: "inn",           name: "Inn",           icon: "fa-solid fa-bed" },
   { id: "merchant",      name: "Merchant",      icon: "fa-solid fa-store" },
-  { id: "bank",          name: "Bank",          icon: "fa-solid fa-coins" }
+  { id: "bank",          name: "Bank",          icon: "fa-solid fa-coins" },
+  { id: "storage",       name: "Storage",       icon: "fa-solid fa-box-archive" },
+  { id: "stable",        name: "Stable",        icon: "fa-solid fa-horse" }
 ];

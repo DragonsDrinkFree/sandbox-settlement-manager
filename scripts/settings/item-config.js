@@ -11,7 +11,7 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
     id: `${MODULE_ID}-item-config`,
     tag: "form",
     form: { handler: ItemConfigApp.#onSubmit, closeOnSubmit: true },
-    window: { title: "SANDBOX_SETTLEMENT_MANAGER.setting.itemConfig.name" },
+    window: { title: "SANDBOX_SETTLEMENT_MANAGER.setting.itemConfig.name", resizable: true },
     position: { width: 540 },
     actions: {
       addItemType:    ItemConfigApp.#onAddItemType,
@@ -47,6 +47,7 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
       priceFormat:                selectedFormat,
       priceAttribute:             gf?.priceAttribute             ?? config.priceAttribute             ?? "",
       priceDenominationAttribute: gf?.priceDenominationAttribute ?? config.priceDenominationAttribute ?? "",
+      weightAttribute:            gf?.weightAttribute            ?? config.weightAttribute            ?? "",
       formats,
       showDenominationField: selectedFormat === "denomination-field",
       itemTypes: this._itemTypes,
@@ -69,8 +70,19 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
       nameAttribute:              this.element.querySelector('[name="nameAttribute"]')?.value ?? "name",
       priceFormat:                this.element.querySelector('[name="priceFormat"]')?.value ?? "simple",
       priceAttribute:             this.element.querySelector('[name="priceAttribute"]')?.value ?? "",
-      priceDenominationAttribute: this.element.querySelector('[name="priceDenominationAttribute"]')?.value ?? ""
+      priceDenominationAttribute: this.element.querySelector('[name="priceDenominationAttribute"]')?.value ?? "",
+      weightAttribute:            this.element.querySelector('[name="weightAttribute"]')?.value ?? ""
     };
+  }
+
+  /**
+   * Persist the current item-type list immediately, independent of this app's own outer save.
+   * Preserves nameAttribute/priceFormat/etc. exactly as currently persisted — never the DOM's
+   * possibly-unsaved values for those fields, since this only commits the item-types layer.
+   */
+  async #persistItemTypesNow() {
+    const stored = game.settings.get(MODULE_ID, SETTINGS.ITEM_CONFIG) ?? {};
+    await game.settings.set(MODULE_ID, SETTINGS.ITEM_CONFIG, { ...stored, itemTypes: this._itemTypes });
   }
 
   static async #onAddItemType() {
@@ -78,6 +90,7 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const result = await ItemTypeEditApp.open({});
     if (!result) return;
     this._itemTypes.push(result);
+    await this.#persistItemTypesNow();
     this.render({ parts: ["form"] });
   }
 
@@ -89,13 +102,15 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const result = await ItemTypeEditApp.open(existing);
     if (!result) return;
     this._itemTypes[index] = result;
+    await this.#persistItemTypesNow();
     this.render({ parts: ["form"] });
   }
 
-  static #onDeleteItemType(event, target) {
+  static async #onDeleteItemType(event, target) {
     this.#syncGlobalFieldsFromDOM();
     const index = parseInt(target.dataset.index);
     this._itemTypes.splice(index, 1);
+    await this.#persistItemTypesNow();
     this.render({ parts: ["form"] });
   }
 
@@ -106,6 +121,7 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
       priceFormat:                data.priceFormat                 ?? "simple",
       priceAttribute:             (data.priceAttribute             ?? "").trim(),
       priceDenominationAttribute: (data.priceDenominationAttribute ?? "").trim(),
+      weightAttribute:            (data.weightAttribute            ?? "").trim(),
       itemTypes:                  this._itemTypes ?? []
     });
   }

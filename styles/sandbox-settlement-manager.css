@@ -69,27 +69,6 @@
 /*  Location Type Configuration Dialog          */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-location-type-config .location-type-list {
-  list-style: none;
-  padding: 0;
-  margin: 0.25rem 0 0.5rem;
-  min-height: 2rem;
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid var(--color-border-light-tertiary, #ccc);
-  border-radius: 3px;
-  margin-bottom: 0.25rem;
-  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-item.dragging {
-  opacity: 0.35;
-}
 
 #sandbox-settlement-manager-location-type-config .drag-handle {
   cursor: grab;
@@ -97,111 +76,11 @@
   flex-shrink: 0;
 }
 
-#sandbox-settlement-manager-location-type-config .location-type-icon {
-  width: 1em;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-name {
-  flex: 1;
-  font-size: var(--font-size-14, 14px);
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-sub-count {
-  color: var(--color-text-dark-inactive, #999);
-  font-size: var(--font-size-12, 12px);
-  flex-shrink: 0;
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-item .controls {
-  display: flex;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-empty {
-  padding: 0.5rem;
-  color: var(--color-text-dark-inactive, #999);
-  text-align: center;
-  font-style: italic;
-}
-
-#sandbox-settlement-manager-location-type-config .location-type-actions {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  margin-top: 0.25rem;
-}
 
 /* -------------------------------------------- */
 /*  Location Type Edit Dialog                   */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-location-type-edit .location-type-subtypes {
-  border: 1px solid var(--color-border-light-tertiary, #ccc);
-  border-radius: 3px;
-  padding: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.5rem;
-}
-
-#sandbox-settlement-manager-location-type-edit .core-type-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: bold;
-  padding: 0.3rem 0.4rem;
-  margin-bottom: 0.4rem;
-  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
-  border-radius: 3px;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-item {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-bottom: 0.25rem;
-  padding: 0.15rem 0.25rem;
-  border-radius: 3px;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-item:hover {
-  background: var(--color-bg-option, rgba(0, 0, 0, 0.04));
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-item .sub-type-name {
-  flex: 1;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-item .controls {
-  display: flex;
-  gap: 0.2rem;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 0.1s;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-item:hover .controls {
-  opacity: 1;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-empty {
-  color: var(--color-text-dark-inactive, #999);
-  font-size: var(--font-size-12, 12px);
-  padding: 0.25rem 0.4rem;
-}
-
-#sandbox-settlement-manager-location-type-edit .sub-type-add-row {
-  display: flex;
-  gap: 0.25rem;
-  align-items: center;
-}
 
 /* -------------------------------------------- */
 /*  Shared data-table utility — .ssm-table      */
@@ -214,6 +93,7 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-table,
 #sandbox-settlement-manager-location-detail .ssm-table,
+#sandbox-settlement-manager-contract-manager .ssm-table,
 #sandbox-settlement-manager-course-edit .ssm-table {
   width: 100%;
   border-collapse: collapse;
@@ -223,6 +103,7 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-table thead th,
 #sandbox-settlement-manager-location-detail .ssm-table thead th,
+#sandbox-settlement-manager-contract-manager .ssm-table thead th,
 #sandbox-settlement-manager-course-edit .ssm-table thead th {
   text-align: left;
   font-size: var(--font-size-11, 11px);
@@ -233,10 +114,12 @@
   padding: 0 0.3rem 0.2rem;
   border-bottom: 1px solid var(--color-border-light-tertiary, #ccc);
   white-space: nowrap;
+  vertical-align: bottom;
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-table tbody td,
 #sandbox-settlement-manager-location-detail .ssm-table tbody td,
+#sandbox-settlement-manager-contract-manager .ssm-table tbody td,
 #sandbox-settlement-manager-course-edit .ssm-table tbody td {
   padding: 0.2rem 0.3rem;
   vertical-align: middle;
@@ -244,12 +127,14 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-table tbody tr:nth-child(even) td,
 #sandbox-settlement-manager-location-detail .ssm-table tbody tr:nth-child(even) td,
+#sandbox-settlement-manager-contract-manager .ssm-table tbody tr:nth-child(even) td,
 #sandbox-settlement-manager-course-edit .ssm-table tbody tr:nth-child(even) td {
   background: var(--color-bg-option, rgba(0, 0, 0, 0.025));
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-table tbody tr:hover td,
 #sandbox-settlement-manager-location-detail .ssm-table tbody tr:hover td,
+#sandbox-settlement-manager-contract-manager .ssm-table tbody tr:hover td,
 #sandbox-settlement-manager-course-edit .ssm-table tbody tr:hover td {
   background: var(--color-bg-option, rgba(0, 0, 0, 0.06));
 }
@@ -257,12 +142,14 @@
 /* Column modifier utilities */
 #sandbox-settlement-manager-settlement-manage .ssm-table .ssm-col-controls,
 #sandbox-settlement-manager-location-detail .ssm-table .ssm-col-controls,
+#sandbox-settlement-manager-contract-manager .ssm-table .ssm-col-controls,
 #sandbox-settlement-manager-course-edit .ssm-table .ssm-col-controls {
   width: 3rem;
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-table .ssm-col-right,
 #sandbox-settlement-manager-location-detail .ssm-table .ssm-col-right,
+#sandbox-settlement-manager-contract-manager .ssm-table .ssm-col-right,
 #sandbox-settlement-manager-course-edit .ssm-table .ssm-col-right {
   text-align: right;
   white-space: nowrap;
@@ -270,13 +157,23 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-table .ssm-col-action,
 #sandbox-settlement-manager-location-detail .ssm-table .ssm-col-action,
+#sandbox-settlement-manager-contract-manager .ssm-table .ssm-col-action,
 #sandbox-settlement-manager-course-edit .ssm-table .ssm-col-action {
   text-align: right;
   white-space: nowrap;
 }
 
+#sandbox-settlement-manager-settlement-manage .ssm-table .ssm-col-center,
+#sandbox-settlement-manager-location-detail .ssm-table .ssm-col-center,
+#sandbox-settlement-manager-contract-manager .ssm-table .ssm-col-center,
+#sandbox-settlement-manager-course-edit .ssm-table .ssm-col-center {
+  text-align: center;
+  white-space: nowrap;
+}
+
 #sandbox-settlement-manager-settlement-manage .ssm-table .ssm-empty,
 #sandbox-settlement-manager-location-detail .ssm-table .ssm-empty,
+#sandbox-settlement-manager-contract-manager .ssm-table .ssm-empty,
 #sandbox-settlement-manager-course-edit .ssm-table .ssm-empty {
   font-size: var(--font-size-12, 12px);
   color: var(--color-text-dark-inactive, #999);
@@ -467,52 +364,6 @@
   min-width: 0;
 }
 
-#sandbox-settlement-manager-settlement-manage .location-types-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  margin-bottom: 0.4rem;
-}
-
-#sandbox-settlement-manager-settlement-manage .location-type-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
-#sandbox-settlement-manager-settlement-manage .location-type-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.1rem 0.3rem 0.1rem 0.4rem;
-  background: var(--color-bg-option, rgba(0, 0, 0, 0.1));
-  border: 1px solid var(--color-border-light-tertiary, #ccc);
-  border-radius: 999px;
-  font-size: var(--font-size-11, 11px);
-  line-height: 1.4;
-}
-
-#sandbox-settlement-manager-settlement-manage .badge-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  padding: 0 0.1rem;
-  cursor: pointer;
-  font-size: var(--font-size-10, 10px);
-  line-height: 1;
-  color: var(--color-text-dark-inactive, #999);
-  border-radius: 50%;
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-}
-
-#sandbox-settlement-manager-settlement-manage .badge-remove:hover {
-  color: var(--color-text-dark-primary, #111);
-  background: rgba(0, 0, 0, 0.12);
-}
 
 #sandbox-settlement-manager-settlement-manage .add-type-btn {
   font-size: var(--font-size-13, 13px);
@@ -520,18 +371,6 @@
   line-height: 1;
 }
 
-#sandbox-settlement-manager-settlement-manage .location-type-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  align-items: center;
-}
-
-#sandbox-settlement-manager-settlement-manage .location-detail-divider {
-  border: none;
-  border-top: 1px solid var(--color-border-light-tertiary, #ccc);
-  margin: 0.4rem 0 0.5rem;
-}
 
 /* -------------------------------------------- */
 /*  Data table column rules                     */
@@ -681,11 +520,7 @@
 }
 
 /* Expense table — column widths */
-#sandbox-settlement-manager-settlement-manage .expense-table .col-cost,
-#sandbox-settlement-manager-location-detail .expense-table .col-cost { width: 5rem; }
 
-#sandbox-settlement-manager-settlement-manage .expense-table .ssm-col-action,
-#sandbox-settlement-manager-location-detail .expense-table .ssm-col-action { width: 4.5rem; }
 
 #sandbox-settlement-manager-settlement-manage .buy-button,
 #sandbox-settlement-manager-location-detail .buy-button {
@@ -740,7 +575,7 @@
 /* Body-mounted picker dropdown — not scoped to app ID since it lives on document.body.
    Uses explicit colors because Dolmenwood's dark theme keeps --color-bg-primary as parchment
    while flipping text vars to gold/light — so we can't rely on CSS variables here. */
-.type-picker-dropdown {
+.ssm-type-picker-dropdown {
   position: fixed;
   z-index: 9999;
   min-width: 200px;
@@ -755,11 +590,11 @@
   overflow: hidden;
 }
 
-.type-picker-dropdown.is-open {
+.ssm-type-picker-dropdown.is-open {
   display: flex;
 }
 
-.type-picker-filter {
+.ssm-type-picker-filter {
   border: none;
   border-bottom: 1px solid rgba(0, 0, 0, 0.15);
   padding: 0.3rem 0.5rem;
@@ -770,7 +605,7 @@
   width: 100%;
 }
 
-.type-picker-list {
+.ssm-type-picker-list {
   list-style: none;
   padding: 0.2rem 0;
   margin: 0;
@@ -778,11 +613,11 @@
   flex: 1;
 }
 
-.picker-group {
+.ssm-picker-group {
   display: contents;
 }
 
-.picker-group-label {
+.ssm-picker-group-label {
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -793,7 +628,7 @@
   font-style: italic;
 }
 
-.picker-item {
+.ssm-picker-item {
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -807,27 +642,27 @@
   color: inherit;
 }
 
-.picker-item:hover {
+.ssm-picker-item:hover {
   background: rgba(0, 0, 0, 0.07);
 }
 
-.picker-subtype-item {
+.ssm-picker-subtype-item {
   padding-left: 1.4rem;
   opacity: 0.75;
 }
 
 /* Dark mode: give the dropdown a proper dark background with light text */
 @media (prefers-color-scheme: dark) {
-  .type-picker-dropdown {
+  .ssm-type-picker-dropdown {
     background: #2a2a2a;
     color: #d4d4d4;
     border-color: rgba(255, 255, 255, 0.12);
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.6);
   }
-  .type-picker-filter {
+  .ssm-type-picker-filter {
     border-bottom-color: rgba(255, 255, 255, 0.1);
   }
-  .picker-item:hover {
+  .ssm-picker-item:hover {
     background: rgba(255, 255, 255, 0.07);
   }
 }
@@ -836,66 +671,6 @@
 /*  Settlement Locations Panel (Player View)    */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-settlement-locations .location-flat-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-#sandbox-settlement-manager-settlement-locations .location-type-badges {
-  display: flex;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-#sandbox-settlement-manager-settlement-locations .location-type-badge {
-  color: var(--color-text-dark-inactive, #999);
-  font-size: var(--font-size-12, 12px);
-}
-
-#sandbox-settlement-manager-settlement-locations .location-group {
-  margin-bottom: 0.75rem;
-}
-
-#sandbox-settlement-manager-settlement-locations .location-group-header {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: var(--font-size-14, 14px);
-  font-weight: bold;
-  border-bottom: 1px solid var(--color-border-light-tertiary, #ccc);
-  padding-bottom: 0.25rem;
-  margin-bottom: 0.25rem;
-}
-
-#sandbox-settlement-manager-settlement-locations .location-group-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-#sandbox-settlement-manager-settlement-locations .location-entry {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  padding: 0.15rem 0.25rem;
-  cursor: pointer;
-  border-radius: 3px;
-}
-
-#sandbox-settlement-manager-settlement-locations .location-entry:hover {
-  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
-}
-
-#sandbox-settlement-manager-settlement-locations .location-name {
-  flex: 1;
-  font-size: var(--font-size-13, 13px);
-}
-
-#sandbox-settlement-manager-settlement-locations .location-subtype {
-  font-size: var(--font-size-11, 11px);
-  color: var(--color-text-dark-inactive, #999);
-}
 
 /* -------------------------------------------- */
 /*  Currency Configuration Dialog               */
@@ -1180,57 +955,6 @@
 /*  Currency Test Config (GM Expense Manager)   */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-currency-test-config .expense-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.5rem;
-}
-
-#sandbox-settlement-manager-currency-test-config .expense-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid var(--color-border-light-tertiary, #ccc);
-  border-radius: 3px;
-  margin-bottom: 0.25rem;
-  background: var(--color-bg-option, rgba(0,0,0,0.05));
-}
-
-#sandbox-settlement-manager-currency-test-config .expense-info {
-  flex: 1;
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-}
-
-#sandbox-settlement-manager-currency-test-config .expense-name { font-size: var(--font-size-13, 13px); }
-
-#sandbox-settlement-manager-currency-test-config .expense-cost {
-  font-size: var(--font-size-12, 12px);
-  color: var(--color-text-dark-inactive, #999);
-}
-
-#sandbox-settlement-manager-currency-test-config .expense-empty {
-  color: var(--color-text-dark-inactive, #999);
-  font-style: italic;
-  padding: 0.5rem;
-  text-align: center;
-}
-
-#sandbox-settlement-manager-currency-test-config .add-expense-form {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--color-border-light-tertiary, #ccc);
-}
-
-#sandbox-settlement-manager-currency-test-config .add-expense-form input[name="newExpenseName"] {
-  flex: 2;
-}
 
 /* -------------------------------------------- */
 /*  Multi-type tabs (Settlement Manager)        */
@@ -1397,7 +1121,6 @@
 }
 
 
-
 #sandbox-settlement-manager-location-detail .inn-coming-soon {
   font-size: var(--font-size-12, 12px);
   color: var(--color-text-dark-inactive, #999);
@@ -1435,7 +1158,6 @@
 
 #sandbox-settlement-manager-settlement-manage .inn-course-mode-badge,
 #sandbox-settlement-manager-location-detail .inn-course-mode-badge,
-#sandbox-settlement-manager-menu-config .inn-course-mode-badge,
 #sandbox-settlement-manager-course-edit .inn-course-mode-badge {
   font-size: var(--font-size-10, 10px);
   color: var(--color-text-dark-5, #777);
@@ -1524,12 +1246,14 @@
   gap: 0.3rem;
 }
 
-#sandbox-settlement-manager-sub-type-edit .lodging-edit-table {
+#sandbox-settlement-manager-sub-type-edit .lodging-edit-table,
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--font-size-12, 12px);
 }
 
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table th,
 #sandbox-settlement-manager-sub-type-edit .lodging-edit-table th {
   text-align: left;
   font-size: var(--font-size-10, 10px);
@@ -1545,6 +1269,18 @@
 #sandbox-settlement-manager-sub-type-edit .lodging-edit-table td {
   padding: 0.15rem 0.2rem;
   vertical-align: middle;
+}
+
+/* Rental rows grow when a Pricing panel expands, so their cells align to the top, not the middle. */
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table td {
+  padding: 0.2rem;
+  vertical-align: top;
+}
+
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table select[data-field="storageTypeId"],
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table input[data-field="namingTemplate"] {
+  width: 100%;
+  min-width: 8rem;
 }
 
 #sandbox-settlement-manager-sub-type-edit .lodging-edit-table .col-lname {
@@ -1564,6 +1300,13 @@
   text-align: center;
 }
 
+/* Shrink to the summary/panel's natural width so Storage Type and Naming take the slack. */
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table .col-pricing {
+  width: 1%;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-sub-type-edit .storage-rental-option-table .col-del,
 #sandbox-settlement-manager-sub-type-edit .lodging-edit-table .col-del {
   width: 1.8rem;
   text-align: center;
@@ -1600,16 +1343,48 @@
   flex-shrink: 0;
 }
 
-#sandbox-settlement-manager-sub-type-edit .lodging-table-empty {
+#sandbox-settlement-manager-sub-type-edit .lodging-table-empty,
+#sandbox-settlement-manager-naming-templates-list .lodging-table-empty {
   font-size: var(--font-size-12, 12px);
   color: var(--color-text-dark-inactive, #999);
   padding: 0.3rem;
 }
 
-#sandbox-settlement-manager-sub-type-edit .lodging-add-btn {
+#sandbox-settlement-manager-sub-type-edit .lodging-add-btn,
+#sandbox-settlement-manager-naming-templates-list .lodging-add-btn {
   align-self: flex-start;
   font-size: var(--font-size-12, 12px);
   margin-top: 0.2rem;
+}
+
+#sandbox-settlement-manager-sub-type-edit .lodging-storage-link-config {
+  margin-top: 0.5rem;
+}
+
+#sandbox-settlement-manager-sub-type-edit .lodging-storage-config-btn {
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  color: var(--color-text-dark-inactive, #999);
+  padding: 0.1rem 0.25rem;
+  border-radius: 3px;
+  line-height: 1;
+  font-size: var(--font-size-14, 14px);
+}
+
+#sandbox-settlement-manager-sub-type-edit .lodging-storage-config-btn.is-configured {
+  color: var(--color-text-hyperlink, #4472c4);
+  background: rgba(68, 114, 196, 0.12);
+  border-color: rgba(68, 114, 196, 0.3);
+}
+
+#sandbox-settlement-manager-sub-type-edit .lodging-storage-config-btn:hover:not(:disabled) {
+  color: var(--color-text-hyperlink, #4472c4);
+}
+
+#sandbox-settlement-manager-sub-type-edit .lodging-storage-config-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Sub-type edit — inline course list */
@@ -1726,97 +1501,103 @@
   color: var(--color-text-hyperlink, #4472c4);
 }
 
-/* Lodging edit dialog */
-#sandbox-settlement-manager-lodging-edit .lodging-edit-form {
+/* Sub-type edit — Storage Rental Options collapsible Pricing cell */
+/* Summary and panel share a min-width so expanding a panel doesn't resize the column and shove
+   the Storage Type / Area Naming cells sideways — a hidden panel contributes nothing to layout,
+   so the collapsed summary has to reserve the width on its behalf. */
+#sandbox-settlement-manager-sub-type-edit .storage-rental-pricing-summary,
+#sandbox-settlement-manager-sub-type-edit .storage-rental-pricing-panel {
+  min-width: 16rem;
+}
+
+#sandbox-settlement-manager-sub-type-edit .storage-rental-pricing-summary {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: none;
+  border: 1px solid var(--color-border-light-tertiary, #ccc);
+  border-radius: 3px;
+  /* Extra bottom padding reserves the strip the chevron sits in, clear of the price text. */
+  padding: 0.2rem 0.5rem 0.75rem;
+  line-height: 1.2;
+  font-size: var(--font-size-12, 12px);
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#sandbox-settlement-manager-sub-type-edit .storage-rental-pricing-summary:hover {
+  border-color: var(--color-text-hyperlink, #4472c4);
+}
+
+#sandbox-settlement-manager-sub-type-edit .pricing-summary-sep {
+  color: var(--color-text-dark-inactive, #999);
+  margin: 0 0.3rem;
+}
+
+/* Rates below the option's minimum rental period aren't offered — Min Period lives inside the
+   panel, so without this a collapsed row would advertise rates it will never rent at. */
+#sandbox-settlement-manager-sub-type-edit .pricing-summary-seg.is-unavailable {
+  color: var(--color-text-dark-inactive, #999);
+  text-decoration: line-through;
+}
+
+/* Anchored to the bottom edge and nudged past it, so it reads as sitting on the bottom border
+   rather than trailing the price text. */
+#sandbox-settlement-manager-sub-type-edit .pricing-summary-chevron {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 40%);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--color-text-dark-inactive, #999);
+  pointer-events: none;
+}
+
+#sandbox-settlement-manager-sub-type-edit .storage-rental-pricing-summary[aria-expanded="true"] .pricing-summary-chevron {
+  transform: translate(-50%, 40%) rotate(180deg);
+}
+
+#sandbox-settlement-manager-sub-type-edit .storage-rental-pricing-panel {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--color-border-light-tertiary, #ccc);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.03);
 }
 
-#sandbox-settlement-manager-lodging-edit .lodging-compact-row {
-  display: grid;
-  grid-template-columns: 2fr 0.5fr 1.5fr;
-  gap: 0.4rem;
-  align-items: end;
-}
-
-#sandbox-settlement-manager-lodging-edit .lodging-compact-row label {
-  display: block;
-  font-size: var(--font-size-11, 11px);
-  margin-bottom: 0.1rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#sandbox-settlement-manager-lodging-edit .lodging-compact-row input[type="text"],
-#sandbox-settlement-manager-lodging-edit .lodging-compact-row input[type="number"] {
-  width: 100%;
-}
-
-#sandbox-settlement-manager-lodging-edit .price-field-row {
+#sandbox-settlement-manager-sub-type-edit .pricing-panel-row {
   display: flex;
   align-items: center;
   gap: 0.3rem;
 }
 
-#sandbox-settlement-manager-lodging-edit .price-amount-input {
-  flex: 1;
-  min-width: 0;
+/* Fixed slot so the labels line up whether or not the row carries a link button. */
+#sandbox-settlement-manager-sub-type-edit .pricing-panel-linkslot {
+  flex: 0 0 1.7rem;
+  display: flex;
+  justify-content: center;
 }
 
-#sandbox-settlement-manager-lodging-edit .price-currency-select {
+/* Never shrink: the label is nowrap, so shrinking would overflow rather than wrap. Growing pushes
+   every row's input to the same right edge. */
+#sandbox-settlement-manager-sub-type-edit .pricing-panel-label {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  font-size: var(--font-size-12, 12px);
+}
+
+#sandbox-settlement-manager-sub-type-edit .pricing-panel-period-select {
   width: auto;
   flex-shrink: 0;
 }
 
-#sandbox-settlement-manager-lodging-edit .lodging-check-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-  margin: 0;
-}
-
-#sandbox-settlement-manager-lodging-edit .lodging-hint {
-  font-size: var(--font-size-11, 11px);
-  opacity: 0.7;
-}
-
-#sandbox-settlement-manager-lodging-edit .lodging-week-row .price-field-row {
-  margin-top: 0.25rem;
-}
-
 /* Lodging rental dialog */
-#sandbox-settlement-manager-lodging-rental .rental-lodging-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.3rem 0.4rem;
-  margin-bottom: 0.4rem;
-  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
-  border-radius: 3px;
-}
 
-#sandbox-settlement-manager-lodging-rental .rental-beds {
-  font-size: var(--font-size-12, 12px);
-  color: var(--color-text-dark-secondary, #555);
-}
-
-#sandbox-settlement-manager-lodging-rental .rental-duration-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-#sandbox-settlement-manager-lodging-rental .rental-duration-input {
-  width: 4rem;
-}
-
-#sandbox-settlement-manager-lodging-rental .rental-cost-preview {
-  font-weight: bold;
-  font-size: var(--font-size-14, 14px);
-}
 
 /* -------------------------------------------- */
 /*  Purchase Dialog                             */
@@ -1834,6 +1615,10 @@
 #sandbox-settlement-manager-purchase-dialog .purchase-cost {
   color: var(--color-text-dark-inactive, #999);
   font-size: var(--font-size-13, 13px);
+}
+
+#sandbox-settlement-manager-purchase-dialog .ssm-purchase-actor-row {
+  margin-bottom: 0.6rem;
 }
 
 #sandbox-settlement-manager-purchase-dialog .balance-display {
@@ -1881,7 +1666,7 @@
 #sandbox-settlement-manager-purchase-dialog .payment-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
   margin-bottom: 0.25rem;
 }
 
@@ -1930,43 +1715,136 @@
 }
 
 /* -------------------------------------------- */
-/*  Location Type Config (Sub-type manager)     */
+/*  Currency Payment Dialog                     */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-location-type-config .core-type-section {
-  margin-bottom: 0.75rem;
-  border: 1px solid var(--color-border-light-tertiary, #ccc);
-  border-radius: 4px;
-  padding: 0.5rem;
-}
-
-#sandbox-settlement-manager-location-type-config .core-type-header {
+#sandbox-settlement-manager-currency-payment-dialog .purchase-header {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--font-size-14, 14px);
-  font-weight: bold;
-  margin: 0 0 0.4rem;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--color-border-light-tertiary, #ccc);
 }
 
-#sandbox-settlement-manager-location-type-config .sub-type-list {
+#sandbox-settlement-manager-currency-payment-dialog .purchase-cost {
+  color: var(--color-text-dark-inactive, #999);
+  font-size: var(--font-size-13, 13px);
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .balance-display {
+  background: var(--color-bg-option, rgba(0,0,0,0.05));
+  border-radius: 3px;
+  padding: 0.4rem 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .balance-display h4 {
+  font-size: var(--font-size-12, 12px);
+  margin: 0 0 0.25rem;
+  font-weight: bold;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .balance-list {
   list-style: none;
   padding: 0;
-  margin: 0 0 0.4rem;
+  margin: 0;
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
-#sandbox-settlement-manager-location-type-config .sub-type-item {
+#sandbox-settlement-manager-currency-payment-dialog .balance-list li {
+  font-size: var(--font-size-12, 12px);
+  display: flex;
+  gap: 0.25rem;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .balance-currency { color: var(--color-text-dark-inactive, #999); }
+
+#sandbox-settlement-manager-currency-payment-dialog .payment-section h4 {
+  font-size: var(--font-size-13, 13px);
+  font-weight: bold;
+  margin: 0.5rem 0 0.25rem;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .payment-inputs {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .payment-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.15rem 0.4rem;
+  gap: 0.4rem;
+  margin-bottom: 0.25rem;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .payment-row label {
+  flex: 1;
   font-size: var(--font-size-13, 13px);
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .payment-input {
+  width: 5rem;
+  text-align: right;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .fill-button {
+  flex-shrink: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  font-weight: bold;
+  font-size: var(--font-size-14, 14px);
+  line-height: 1;
   border-radius: 3px;
 }
 
-#sandbox-settlement-manager-location-type-config .sub-type-item:hover {
-  background: var(--color-bg-option, rgba(0,0,0,0.04));
+#sandbox-settlement-manager-currency-payment-dialog .fill-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
+
+#sandbox-settlement-manager-currency-payment-dialog .calc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--color-border-light-tertiary, #ccc);
+  margin-top: 0.5rem;
+  font-size: var(--font-size-12, 12px);
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .calc-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .purchase-error {
+  color: var(--color-level-error, #c53030);
+  font-size: var(--font-size-12, 12px);
+  min-height: 1em;
+  margin: 0.25rem 0;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .purchase-error:empty { display: none; }
+
+#sandbox-settlement-manager-currency-payment-dialog .purchase-actions {
+  margin-top: 0.5rem;
+  text-align: right;
+}
+
+#sandbox-settlement-manager-currency-payment-dialog .purchase-actions button {
+  padding: 0.3rem 1rem;
+}
+
+/* -------------------------------------------- */
+/*  Location Type Config (Sub-type manager)     */
+/* -------------------------------------------- */
+
 
 #sandbox-settlement-manager-location-type-config .sub-type-empty {
   color: var(--color-text-dark-inactive, #999);
@@ -1975,19 +1853,6 @@
   padding: 0.15rem 0.4rem;
 }
 
-#sandbox-settlement-manager-location-type-config .add-subtype-row {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-#sandbox-settlement-manager-location-type-config .new-subtype-name {
-  flex: 1;
-}
-
-#sandbox-settlement-manager-purchase-dialog .payment-row {
-  gap: 0.4rem;
-}
 
 #sandbox-settlement-manager-purchase-dialog .fill-button {
   flex-shrink: 0;
@@ -2009,29 +1874,6 @@
 /*  Location Type Config — Editable Lines       */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-location-type-config .core-type-block {
-  margin-bottom: 0.15rem;
-}
-
-#sandbox-settlement-manager-location-type-config .core-type-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0.5rem;
-  background: var(--color-bg-option, rgba(0,0,0,0.05));
-  border-radius: 3px;
-  font-weight: bold;
-  font-size: var(--font-size-14, 14px);
-}
-
-#sandbox-settlement-manager-location-type-config .core-type-name {
-  flex: 1;
-}
-
-#sandbox-settlement-manager-location-type-config .edit-core-type-btn {
-  margin-left: auto;
-  flex-shrink: 0;
-}
 
 #sandbox-settlement-manager-location-type-config .sub-type-row {
   display: flex;
@@ -2046,11 +1888,6 @@
   border-radius: 3px;
 }
 
-#sandbox-settlement-manager-location-type-config .sub-type-indent {
-  color: var(--color-text-dark-inactive, #999);
-  font-size: var(--font-size-11, 11px);
-  flex-shrink: 0;
-}
 
 #sandbox-settlement-manager-location-type-config .sub-type-name {
   flex: 1;
@@ -2103,33 +1940,41 @@
 /*  Menu Config App                             */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-menu-config .menu-config-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.25rem 0;
-}
-
-#sandbox-settlement-manager-menu-config .menu-courses-table .col-mode { width: 5rem; }
-#sandbox-settlement-manager-menu-config .menu-courses-table .col-price { width: 5.5rem; }
-#sandbox-settlement-manager-menu-config .menu-courses-table .col-count { width: 3rem; }
-
-#sandbox-settlement-manager-menu-config .menu-config-footer {
-  padding: 0.4rem 0 0.1rem;
-}
-
-#sandbox-settlement-manager-menu-config .menu-add-course-btn {
-  font-size: var(--font-size-12, 12px);
-  padding: 0.2rem 0.5rem;
-}
-
-#sandbox-settlement-manager-menu-config .menu-config-empty {
-  padding: 0.5rem 0;
-}
 
 /* -------------------------------------------- */
 /*  Course Edit App                             */
 /* -------------------------------------------- */
+
+/* Fallback: lets the form scroll internally if the window ever does hit core's own viewport cap
+   (.application has max-height: 100vh-ish). On its own this rarely fires, since ApplicationV2
+   auto-sizes the window to the form's natural (unclipped) content height before this can kick in —
+   the item list below is what actually keeps the window from growing unbounded in the first place. */
+#sandbox-settlement-manager-course-edit .window-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#sandbox-settlement-manager-course-edit [data-application-part="form"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The item list is the actual fix: a hard max-height (independent of window auto-sizing) so the
+   window stops growing once it's reached, and this scrolls internally instead. ~320px is an
+   estimate for ~7 rows of typical (1-3 line) description text — rows vary a lot with description
+   length, so the exact visible count will vary too.
+   Scrolling lives on a wrapping div, not the <table> itself — overflow/max-height applied directly
+   to a table element is unreliable (confirmed: it silently did nothing here). A plain block-level
+   wrapper around an otherwise-untouched table is the standard, reliable pattern, and keeps thead/
+   tbody in one table layout context so columns stay aligned (no display:block/sticky-header tricks
+   needed, which would require splitting them into separate table contexts and desyncing widths). */
+#sandbox-settlement-manager-course-edit .course-items-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+}
 
 #sandbox-settlement-manager-course-edit .radio-group {
   display: flex;
@@ -2286,7 +2131,8 @@
 
 #sandbox-settlement-manager-settlement-manage .merchant-drop-zone,
 #sandbox-settlement-manager-location-detail .merchant-drop-zone,
-#sandbox-settlement-manager-sub-type-edit .merchant-drop-zone {
+#sandbox-settlement-manager-sub-type-edit .merchant-drop-zone,
+#sandbox-settlement-manager-naming-template-edit .merchant-drop-zone {
   border: 2px dashed var(--color-border-light-secondary, #aaa);
   border-radius: 4px;
   padding: 0.75rem 1rem;
@@ -2306,7 +2152,8 @@
 
 #sandbox-settlement-manager-settlement-manage .merchant-drop-zone.drag-over,
 #sandbox-settlement-manager-location-detail .merchant-drop-zone.drag-over,
-#sandbox-settlement-manager-sub-type-edit .merchant-drop-zone.drag-over {
+#sandbox-settlement-manager-sub-type-edit .merchant-drop-zone.drag-over,
+#sandbox-settlement-manager-naming-template-edit .merchant-drop-zone.drag-over {
   border-color: var(--color-text-success, #4a8);
   color: var(--color-text-dark-primary, #333);
   background: rgba(68, 170, 136, 0.05);
@@ -2437,9 +2284,6 @@
 /*  Item Type Edit Dialog                       */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-item-type-edit .attr-links-section {
-  margin-top: 0.75rem;
-}
 
 #sandbox-settlement-manager-item-type-edit .attr-links-table {
   width: 100%;
@@ -2477,6 +2321,19 @@
 /* -------------------------------------------- */
 /*  Item Config Settings                        */
 /* -------------------------------------------- */
+
+/* Core clips .window-content (overflow: hidden) at the window's max-height, so the form part must
+   scroll itself. This also keeps the Save footer pinned and visible. */
+#sandbox-settlement-manager-item-config [data-application-part="form"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+
+#sandbox-settlement-manager-item-config [data-application-part="footer"] {
+  flex: 0 0 auto;
+}
 
 #sandbox-settlement-manager-item-config .global-item-config {
   margin-bottom: 1rem;
@@ -2620,10 +2477,183 @@
   min-width: 100px;
 }
 
+#sandbox-settlement-manager-sub-type-edit .col-naming {
+  min-width: 90px;
+}
+
+/* Keep the Stable stock price amount + denomination on one line, same treatment as Merchant's. */
+#sandbox-settlement-manager-sub-type-edit .stable-stock-table td.col-price {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+/* Smaller than the module's default icon button, freeing horizontal space for the price fields. */
+#sandbox-settlement-manager-sub-type-edit .stable-stock-table .col-del {
+  width: 1.5rem;
+  text-align: center;
+}
+
+#sandbox-settlement-manager-sub-type-edit .stable-stock-del-btn {
+  width: 1.4rem;
+  height: 1.4rem;
+  min-height: 0;
+  line-height: 1;
+  padding: 0;
+  font-size: var(--font-size-11, 11px);
+}
+
 #sandbox-settlement-manager-settlement-manage .col-stock,
 #sandbox-settlement-manager-location-detail .col-stock {
   width: 50px;
   text-align: right;
+}
+
+/* -------------------------------------------- */
+/*  Stable Naming Templates                      */
+/* -------------------------------------------- */
+
+#sandbox-settlement-manager-sub-type-edit .naming-templates-toolbar {
+  display: flex;
+  margin-bottom: 0.5rem;
+}
+
+#sandbox-settlement-manager-naming-templates-list .naming-templates-table td.col-del {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-fieldset {
+  margin-top: 0.5rem;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0 0;
+  min-height: 2rem;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--color-border-light-tertiary, #ccc);
+  border-radius: 3px;
+  margin-bottom: 0.25rem;
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-row.dragging {
+  opacity: 0.35;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-drag-handle {
+  cursor: grab;
+  color: var(--color-text-dark-inactive, #999);
+  flex-shrink: 0;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-table-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-connector {
+  flex: 0 0 auto;
+  max-width: 8rem;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-custom-symbol {
+  flex: 0 0 auto;
+  width: 4rem;
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-empty {
+  padding: 0.5rem;
+  font-style: italic;
+  color: var(--color-text-dark-inactive, #999);
+}
+
+#sandbox-settlement-manager-naming-template-edit .naming-piece-toolbar {
+  display: flex;
+  margin-bottom: 0.4rem;
+}
+
+/* Body-mounted — not scoped to app ID; uses explicit colors like .ssm-actor-dropdown-list above */
+.naming-table-search-popover {
+  position: fixed;
+  z-index: 9999;
+  display: none;
+  flex-direction: column;
+  width: 260px;
+  max-height: 280px;
+  background: var(--color-bg-primary, #f0ede0);
+  color: #2a2a2a;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  padding: 0.4rem;
+}
+
+.naming-table-search-popover.is-open {
+  display: flex;
+}
+
+.naming-table-search-popover .naming-table-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 0.3rem;
+}
+
+.naming-table-search-popover .item-search-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.naming-table-search-popover .item-search-results:empty {
+  display: none;
+}
+
+.naming-table-search-popover .item-search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.2rem;
+  font-size: var(--font-size-12, 12px);
+}
+
+.naming-table-search-popover .item-search-result:hover {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.naming-table-search-popover .item-search-result img {
+  object-fit: contain;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.naming-table-search-popover .item-search-pack-tag {
+  margin-left: auto;
+  font-size: var(--font-size-11, 11px);
+  color: rgba(42, 42, 42, 0.6);
+}
+
+.naming-table-search-popover .naming-table-add-btn {
+  margin-left: 0.25rem;
+  flex-shrink: 0;
+  color: #2a2a2a;
 }
 
 /* -------------------------------------------- */
@@ -2790,7 +2820,8 @@
 }
 
 #sandbox-settlement-manager-cart .ssm-item-link,
-#sandbox-settlement-manager-settlement-manage .ssm-item-link {
+#sandbox-settlement-manager-settlement-manage .ssm-item-link,
+#sandbox-settlement-manager-contract-manager .ssm-item-link {
   background: none;
   border: none;
   padding: 0;
@@ -2834,8 +2865,7 @@
 /*  Purchasing Profile Table                    */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-sub-type-edit .ssm-purchasing-profile-table,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-purchasing-profile-table {
+#sandbox-settlement-manager-sub-type-edit .ssm-purchasing-profile-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--font-size-12, 12px);
@@ -2843,45 +2873,18 @@
 }
 
 #sandbox-settlement-manager-sub-type-edit .ssm-purchasing-profile-table th,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-purchasing-profile-table th,
-#sandbox-settlement-manager-sub-type-edit .ssm-purchasing-profile-table td,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-purchasing-profile-table td {
+#sandbox-settlement-manager-sub-type-edit .ssm-purchasing-profile-table td {
   padding: 0.2rem 0.35rem;
   border-bottom: 1px solid var(--color-border-light-tertiary, #e4e4e4);
   vertical-align: middle;
 }
 
-.ssm-conflict-row td {
-  color: var(--color-text-warning, #c80);
-}
-
-.ssm-conflict-badge,
-.ssm-override-badge {
-  font-size: var(--font-size-10, 10px);
-  padding: 0.05rem 0.3rem;
-  border-radius: 3px;
-}
-
-.ssm-conflict-badge {
-  color: var(--color-text-warning, #c80);
-}
-
-.ssm-override-badge {
-  background: var(--color-bg-option, #e8e8e8);
-  color: var(--color-text-dark-secondary, #555);
-}
-
-.ssm-col-source {
-  width: 4rem;
-  text-align: center;
-}
 
 /* -------------------------------------------- */
 /*  Purchasing Add-Override Row                 */
 /* -------------------------------------------- */
 
-#sandbox-settlement-manager-sub-type-edit .purchasing-add-row,
-#sandbox-settlement-manager-purchasing-profile-edit .purchasing-add-row {
+#sandbox-settlement-manager-sub-type-edit .purchasing-add-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -2890,57 +2893,45 @@
 }
 
 #sandbox-settlement-manager-sub-type-edit .purchasing-add-row input,
-#sandbox-settlement-manager-purchasing-profile-edit .purchasing-add-row input,
-#sandbox-settlement-manager-sub-type-edit .purchasing-add-row select,
-#sandbox-settlement-manager-purchasing-profile-edit .purchasing-add-row select {
+#sandbox-settlement-manager-sub-type-edit .purchasing-add-row select {
   font-size: var(--font-size-12, 12px);
 }
 
 /* Labeled column for each control in the add-rule row */
-#sandbox-settlement-manager-sub-type-edit .ssm-rule-field,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-rule-field {
+#sandbox-settlement-manager-sub-type-edit .ssm-rule-field {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-#sandbox-settlement-manager-sub-type-edit .ssm-rule-field + .ssm-rule-field,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-rule-field + .ssm-rule-field {
+#sandbox-settlement-manager-sub-type-edit .ssm-rule-field + .ssm-rule-field {
   padding-left: 0.85rem;
   border-left: 1px solid var(--color-border-light-tertiary, #e4e4e4);
 }
 
-#sandbox-settlement-manager-sub-type-edit .ssm-rule-header,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-rule-header {
+#sandbox-settlement-manager-sub-type-edit .ssm-rule-header {
   font-size: var(--font-size-11, 11px);
   font-weight: bold;
   white-space: nowrap;
   color: var(--color-text-dark-secondary, #555);
 }
 
-#sandbox-settlement-manager-sub-type-edit .ssm-rule-rate-wrap,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-rule-rate-wrap {
+#sandbox-settlement-manager-sub-type-edit .ssm-rule-rate-wrap {
   display: flex;
   align-items: center;
   gap: 0.25rem;
 }
 
-#sandbox-settlement-manager-sub-type-edit .ssm-rule-type-select,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-rule-type-select {
+#sandbox-settlement-manager-sub-type-edit .ssm-rule-type-select {
   width: 7rem;
   flex-shrink: 0;
 }
 
-#sandbox-settlement-manager-sub-type-edit .ssm-rule-buyback-select,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-rule-buyback-select {
+#sandbox-settlement-manager-sub-type-edit .ssm-rule-buyback-select {
   width: 7rem;
   flex-shrink: 0;
 }
 
-#sandbox-settlement-manager-sub-type-edit .ssm-markup-input,
-#sandbox-settlement-manager-purchasing-profile-edit .ssm-markup-input {
-  width: 3.5rem;
-}
 
 /* -------------------------------------------- */
 /*  Conflict Warning Banner                     */
@@ -2980,11 +2971,6 @@
   flex-wrap: wrap;
 }
 
-#sandbox-settlement-manager-settlement-manage .ssm-edit-profile-btn,
-#sandbox-settlement-manager-location-detail .ssm-edit-profile-btn {
-  font-size: var(--font-size-12, 12px);
-  padding: 0.2rem 0.5rem;
-}
 
 #sandbox-settlement-manager-settlement-manage .ssm-sell-actor-row,
 #sandbox-settlement-manager-location-detail .ssm-sell-actor-row {
@@ -3070,7 +3056,9 @@
 /* Actor dropdown widget + filter menu */
 #sandbox-settlement-manager-settlement-manage .ssm-actor-picker-row,
 #sandbox-settlement-manager-location-detail .ssm-actor-picker-row,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-picker-row {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-picker-row,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-picker-row,
+#sandbox-settlement-manager-contract-create .ssm-actor-picker-row {
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -3080,7 +3068,9 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-actor-dropdown-widget,
 #sandbox-settlement-manager-location-detail .ssm-actor-dropdown-widget,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-dropdown-widget {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-dropdown-widget,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-dropdown-widget,
+#sandbox-settlement-manager-contract-create .ssm-actor-dropdown-widget {
   flex: 1;
   min-width: 0;
   position: relative;
@@ -3088,7 +3078,9 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-actor-dropdown-trigger,
 #sandbox-settlement-manager-location-detail .ssm-actor-dropdown-trigger,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-dropdown-trigger {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-dropdown-trigger,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-dropdown-trigger,
+#sandbox-settlement-manager-contract-create .ssm-actor-dropdown-trigger {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3109,14 +3101,16 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-actor-dropdown-trigger .ssm-actor-selected-name,
 #sandbox-settlement-manager-location-detail .ssm-actor-dropdown-trigger .ssm-actor-selected-name,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-dropdown-trigger .ssm-actor-selected-name {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-dropdown-trigger .ssm-actor-selected-name,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-dropdown-trigger .ssm-actor-selected-name,
+#sandbox-settlement-manager-contract-create .ssm-actor-dropdown-trigger .ssm-actor-selected-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Body-mounted — not scoped to app ID; uses explicit colors like .type-picker-dropdown */
+/* Body-mounted — not scoped to app ID; uses explicit colors like .ssm-type-picker-dropdown */
 .ssm-actor-dropdown-list {
   position: fixed;
   z-index: 9999;
@@ -3185,9 +3179,72 @@
   font-style: italic;
 }
 
+/* Body-mounted — not scoped to app ID; uses explicit colors like .ssm-actor-dropdown-list above */
+.ssm-storage-access-badge-dropdown {
+  position: fixed;
+  z-index: 9999;
+  display: none;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 240px;
+  background: var(--color-bg-primary, #f0ede0);
+  color: #2a2a2a;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  overflow-y: auto;
+  padding: 0.3rem;
+  gap: 0.15rem;
+}
+
+.ssm-storage-access-badge-dropdown.is-open {
+  display: flex;
+}
+
+.ssm-storage-access-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.15rem 0.3rem;
+  font-size: var(--font-size-12, 12px);
+}
+
+.ssm-storage-access-badge-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ssm-storage-access-badge-level {
+  flex: 0 0 auto;
+  font-size: var(--font-size-11, 11px);
+  padding: 0.05rem 0.4rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+  opacity: 0.75;
+}
+
+.ssm-storage-access-badge-level.is-primary {
+  opacity: 1;
+  font-weight: 600;
+}
+
+.ssm-storage-access-badge-empty {
+  margin: 0;
+  padding: 0.15rem 0.3rem;
+  font-style: italic;
+  opacity: 0.65;
+}
+
 #sandbox-settlement-manager-settlement-manage .ssm-actor-filter-btn,
 #sandbox-settlement-manager-location-detail .ssm-actor-filter-btn,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-filter-btn {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-filter-btn,
+#sandbox-settlement-manager-storage-access-add .ssm-actor-filter-btn,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-filter-btn,
+#sandbox-settlement-manager-contract-create .ssm-actor-filter-btn {
   flex-shrink: 0;
   width: 1.75rem;
   height: 1.75rem;
@@ -3205,18 +3262,24 @@
 
 #sandbox-settlement-manager-settlement-manage .ssm-actor-filter-btn:hover,
 #sandbox-settlement-manager-location-detail .ssm-actor-filter-btn:hover,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-filter-btn:hover {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-filter-btn:hover,
+#sandbox-settlement-manager-storage-access-add .ssm-actor-filter-btn:hover,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-filter-btn:hover,
+#sandbox-settlement-manager-contract-create .ssm-actor-filter-btn:hover {
   background: rgba(0, 0, 0, 0.07);
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-actor-filter-btn.active,
 #sandbox-settlement-manager-location-detail .ssm-actor-filter-btn.active,
-#sandbox-settlement-manager-purchase-dialog .ssm-actor-filter-btn.active {
+#sandbox-settlement-manager-purchase-dialog .ssm-actor-filter-btn.active,
+#sandbox-settlement-manager-storage-access-add .ssm-actor-filter-btn.active,
+#sandbox-settlement-manager-negotiate-contract .ssm-actor-filter-btn.active,
+#sandbox-settlement-manager-contract-create .ssm-actor-filter-btn.active {
   background: rgba(0, 0, 0, 0.12);
   border-color: rgba(0, 0, 0, 0.4);
 }
 
-/* Body-mounted filter menu — explicit colors, same as .type-picker-dropdown */
+/* Body-mounted filter menu — explicit colors, same as .ssm-type-picker-dropdown */
 .ssm-actor-filter-menu {
   position: fixed;
   z-index: 9999;
@@ -3251,7 +3314,8 @@
 /* Dark mode overrides for body-mounted dropdowns */
 @media (prefers-color-scheme: dark) {
   .ssm-actor-dropdown-list,
-  .ssm-actor-filter-menu {
+  .ssm-actor-filter-menu,
+  .ssm-storage-access-badge-dropdown {
     background: #2a2a2a;
     color: #d4d4d4;
     border-color: rgba(255, 255, 255, 0.12);
@@ -3272,12 +3336,10 @@
   .ssm-af-divider {
     border-top-color: rgba(255, 255, 255, 0.1);
   }
-  .ssm-af-apply {
+  
+  
+  .ssm-storage-access-badge-level {
     background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.15);
-  }
-  .ssm-af-apply:hover {
-    background: rgba(255, 255, 255, 0.14);
   }
 }
 
@@ -3328,7 +3390,8 @@
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-bank-placeholder,
-#sandbox-settlement-manager-location-detail .ssm-bank-placeholder {
+#sandbox-settlement-manager-location-detail .ssm-bank-placeholder,
+#sandbox-settlement-manager-contract-manager .ssm-bank-placeholder {
   color: var(--color-text-dark-secondary, #888);
   font-style: italic;
   margin: 0.25rem 0;
@@ -3399,18 +3462,6 @@
 #sandbox-settlement-manager-location-detail .ssm-bank-settings-badge.is-overridden {
   background: rgba(180,120,0,0.15);
   color: var(--color-text-dark-warning, #a87000);
-}
-
-#sandbox-settlement-manager-settlement-manage .ssm-settings-btn,
-#sandbox-settlement-manager-location-detail .ssm-settings-btn {
-  font-size: 0.78em;
-  padding: 0.15rem 0.5rem;
-  flex-shrink: 0;
-}
-
-#sandbox-settlement-manager-settlement-manage .ssm-settings-reset-btn,
-#sandbox-settlement-manager-location-detail .ssm-settings-reset-btn {
-  color: var(--color-text-dark-secondary, #888);
 }
 
 /* Deposit UI */
@@ -3616,6 +3667,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  margin-left: auto;
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-loan-actions button,
@@ -3656,10 +3708,6 @@
 }
 
 #sandbox-settlement-manager-settlement-manage .ssm-loan-pay-actions,
-#sandbox-settlement-manager-location-detail .ssm-loan-pay-actions {
-  margin-left: auto;
-}
-
 /* Loan offer dialog */
 #sandbox-settlement-manager-loan-offer .ssm-loan-interest-row,
 #sandbox-settlement-manager-loan-offer .ssm-loan-amount-row {
@@ -3677,6 +3725,139 @@
   font-size: 0.8em;
   color: var(--color-text-dark-secondary, #888);
   margin: 0.2rem 0 0;
+}
+
+/* Bank storage rentals */
+#sandbox-settlement-manager-settlement-manage .ssm-rental-gm-bar,
+#sandbox-settlement-manager-location-detail .ssm-rental-gm-bar {
+  display: flex;
+  margin-bottom: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-rent-btn,
+#sandbox-settlement-manager-location-detail .ssm-rental-rent-btn {
+  font-size: 0.82em;
+  padding: 0.15rem 0.6rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rentals-list,
+#sandbox-settlement-manager-location-detail .ssm-rentals-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-entry,
+#sandbox-settlement-manager-location-detail .ssm-rental-entry {
+  padding: 0.35rem 0.5rem;
+  border-radius: 3px;
+  background: rgba(0,0,0,0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-entry.ssm-rental-delinquent,
+#sandbox-settlement-manager-location-detail .ssm-rental-entry.ssm-rental-delinquent {
+  background: rgba(150,0,0,0.1);
+  border: 1px solid rgba(180,0,0,0.35);
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-terms,
+#sandbox-settlement-manager-location-detail .ssm-rental-terms {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-badge,
+#sandbox-settlement-manager-location-detail .ssm-rental-badge {
+  font-size: 0.7em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  background: rgba(180,0,0,0.25);
+  color: var(--color-text-dark-warning, #a80000);
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-area-name,
+#sandbox-settlement-manager-location-detail .ssm-rental-area-name,
+#sandbox-settlement-manager-settlement-manage .ssm-rental-owed,
+#sandbox-settlement-manager-location-detail .ssm-rental-owed {
+  font-weight: 600;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-owed-label,
+#sandbox-settlement-manager-location-detail .ssm-rental-owed-label {
+  font-size: 0.85em;
+  color: var(--color-text-dark-secondary, #555);
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-storage-type,
+#sandbox-settlement-manager-location-detail .ssm-rental-storage-type,
+#sandbox-settlement-manager-settlement-manage .ssm-rental-fee,
+#sandbox-settlement-manager-location-detail .ssm-rental-fee,
+#sandbox-settlement-manager-settlement-manage .ssm-rental-paid-through,
+#sandbox-settlement-manager-location-detail .ssm-rental-paid-through {
+  font-size: 0.8em;
+  color: var(--color-text-dark-secondary, #666);
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-actions,
+#sandbox-settlement-manager-location-detail .ssm-rental-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-actions button,
+#sandbox-settlement-manager-location-detail .ssm-rental-actions button {
+  font-size: 0.8em;
+  padding: 0.1rem 0.5rem;
+  flex: 0 0 auto;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-gm-actions,
+#sandbox-settlement-manager-location-detail .ssm-rental-gm-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-pay-form,
+#sandbox-settlement-manager-location-detail .ssm-rental-pay-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  border-top: 1px solid var(--color-border-light-tertiary, #ccc);
+  padding-top: 0.3rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-pay-actions,
+#sandbox-settlement-manager-location-detail .ssm-rental-pay-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .ssm-rental-pay-actions button,
+#sandbox-settlement-manager-location-detail .ssm-rental-pay-actions button {
+  font-size: 0.8em;
+  padding: 0.1rem 0.5rem;
+  flex: 0 0 auto;
+}
+
+/* GM Force Take on a stored item — visually distinct from the ordinary Take/Give icons */
+#sandbox-settlement-manager-settlement-manage .storage-item-force-take-btn i,
+#sandbox-settlement-manager-location-detail .storage-item-force-take-btn i {
+  color: var(--color-text-dark-warning, #a80000);
 }
 
 /* Withdrawal dialog */
@@ -4113,7 +4294,8 @@ hr.ssm-settings-divider {
 /* -------------------------------------------- */
 /*  Merchant inventory actions + sort dialog     */
 /* -------------------------------------------- */
-#sandbox-settlement-manager-sub-type-edit .merchant-inventory-actions {
+#sandbox-settlement-manager-sub-type-edit .merchant-inventory-actions,
+#sandbox-settlement-manager-naming-templates-list .merchant-inventory-actions {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.25rem;
@@ -4270,5 +4452,531 @@ hr.ssm-settings-divider {
   font-style: italic;
   text-align: center;
   padding: 2rem 0;
+}
+
+/* -------------------------------------------- */
+/*  Storage                                     */
+/* -------------------------------------------- */
+
+#sandbox-settlement-manager-sub-type-edit .storage-type-row .lodging-num-input:disabled {
+  opacity: 0.5;
+}
+
+
+#sandbox-settlement-manager-settlement-manage .storage-add-group-btn,
+#sandbox-settlement-manager-location-detail .storage-add-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-section,
+#sandbox-settlement-manager-location-detail .storage-group-section {
+  border: 1px solid var(--color-border-light-secondary, #ccc);
+  border-radius: 4px;
+  padding: 0.5rem 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-header,
+#sandbox-settlement-manager-location-detail .storage-group-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-name,
+#sandbox-settlement-manager-location-detail .storage-group-name {
+  font-weight: 600;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-type-badge,
+#sandbox-settlement-manager-location-detail .storage-group-type-badge {
+  font-size: var(--font-size-11, 11px);
+  padding: 0.05rem 0.4rem;
+  border-radius: 3px;
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
+  color: var(--color-text-dark-secondary, #999);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-weight,
+#sandbox-settlement-manager-location-detail .storage-group-weight {
+  font-size: var(--font-size-12, 12px);
+  color: var(--color-text-dark-secondary, #999);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-access-badge-widget,
+#sandbox-settlement-manager-location-detail .storage-access-badge-widget {
+  position: relative;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-access-badge,
+#sandbox-settlement-manager-location-detail .storage-access-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 8px;
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.06));
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  color: var(--color-text-dark-secondary, #999);
+  font-size: var(--font-size-11, 11px);
+  cursor: pointer;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-access-badge:hover,
+#sandbox-settlement-manager-location-detail .storage-access-badge:hover {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-controls,
+#sandbox-settlement-manager-location-detail .storage-group-controls {
+  display: flex;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-controls .icon.has-note i,
+#sandbox-settlement-manager-location-detail .storage-group-controls .icon.has-note i {
+  color: var(--color-text-success, #4a8);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-drop-zone,
+#sandbox-settlement-manager-location-detail .storage-group-drop-zone {
+  border: 2px dashed var(--color-border-light-secondary, #aaa);
+  border-radius: 4px;
+  padding: 0.6rem 1rem;
+  text-align: center;
+  color: var(--color-text-dark-inactive, #999);
+  font-size: var(--font-size-12, 12px);
+  margin-bottom: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  cursor: copy;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-drop-zone.drag-over,
+#sandbox-settlement-manager-location-detail .storage-group-drop-zone.drag-over {
+  border-color: var(--color-text-success, #4a8);
+  color: var(--color-text-dark-primary, #333);
+  background: rgba(68, 170, 136, 0.05);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-table-wrap,
+#sandbox-settlement-manager-location-detail .storage-item-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 0.4rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-filter,
+#sandbox-settlement-manager-location-detail .storage-item-filter {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 0.3rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-depositor-group,
+#sandbox-settlement-manager-location-detail .storage-item-depositor-group {
+  margin-bottom: 0.5rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-depositor-name,
+#sandbox-settlement-manager-location-detail .storage-item-depositor-name {
+  margin: 0 0 0.15rem;
+  font-size: var(--font-size-12, 12px);
+  font-weight: 600;
+  color: var(--color-text-dark-secondary, #999);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-table th[data-sort-key],
+#sandbox-settlement-manager-location-detail .storage-item-table th[data-sort-key] {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-table th[data-sort-key]:hover,
+#sandbox-settlement-manager-location-detail .storage-item-table th[data-sort-key]:hover {
+  color: var(--color-text-dark-primary, #333);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-table th[data-sort-key].sorted-asc::after,
+#sandbox-settlement-manager-location-detail .storage-item-table th[data-sort-key].sorted-asc::after {
+  content: " \25B2";
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-table th[data-sort-key].sorted-desc::after,
+#sandbox-settlement-manager-location-detail .storage-item-table th[data-sort-key].sorted-desc::after {
+  content: " \25BC";
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-name-link,
+#sandbox-settlement-manager-location-detail .storage-item-name-link {
+  cursor: pointer;
+  text-decoration: underline;
+  color: var(--color-text-hyperlink, #6699cc);
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-accessible-checkbox,
+#sandbox-settlement-manager-location-detail .storage-group-accessible-checkbox {
+  cursor: pointer;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-group-accessible-checkbox:disabled,
+#sandbox-settlement-manager-location-detail .storage-group-accessible-checkbox:disabled {
+  cursor: not-allowed;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-table td.ssm-col-action,
+#sandbox-settlement-manager-location-detail .storage-item-table td.ssm-col-action {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-item-ownership-badge,
+#sandbox-settlement-manager-location-detail .storage-item-ownership-badge {
+  margin-left: 0.4rem;
+  font-size: var(--font-size-11, 11px);
+  padding: 0.05rem 0.35rem;
+  border-radius: 8px;
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.06));
+  color: var(--color-text-dark-secondary, #999);
+}
+
+#sandbox-settlement-manager-storage-group-edit .form-group {
+  margin-bottom: 0.6rem;
+}
+
+#sandbox-settlement-manager-storage-group-edit .form-group > label {
+  flex: 0 0 8.5rem;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-fieldset {
+  margin-top: 0.5rem;
+}
+
+#sandbox-settlement-manager-lodging-storage-config .form-group {
+  margin-bottom: 0.6rem;
+}
+
+#sandbox-settlement-manager-lodging-storage-config .form-group > label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-storage-access-add .storage-access-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+#sandbox-settlement-manager-storage-access-add .storage-access-filter {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-list,
+#sandbox-settlement-manager-storage-access-add .storage-access-list,
+#sandbox-settlement-manager-storage-access-manage .storage-access-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  border: 1px solid var(--color-border-light-secondary, #ccc);
+  border-radius: 4px;
+  padding: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-row,
+#sandbox-settlement-manager-storage-access-manage .storage-access-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-12, 12px);
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-name,
+#sandbox-settlement-manager-storage-access-manage .storage-access-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-level-select {
+  flex: 0 0 auto;
+  width: 7rem;
+  font-size: var(--font-size-11, 11px);
+}
+
+#sandbox-settlement-manager-storage-access-manage .storage-access-level-badge {
+  font-size: var(--font-size-11, 11px);
+  padding: 0.05rem 0.4rem;
+  border-radius: 8px;
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.06));
+  color: var(--color-text-dark-secondary, #999);
+}
+
+#sandbox-settlement-manager-storage-access-manage .storage-access-level-badge.is-primary {
+  font-weight: 600;
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-add-btn,
+#sandbox-settlement-manager-storage-access-manage .storage-access-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+#sandbox-settlement-manager-storage-access-manage .storage-access-manage-add-row {
+  display: flex;
+  align-items: center;
+}
+
+#sandbox-settlement-manager-storage-access-manage .storage-access-manage-footer {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border-light-tertiary, #ccc);
+}
+
+#sandbox-settlement-manager-storage-access-manage .storage-access-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  justify-content: center;
+}
+
+#sandbox-settlement-manager-storage-access-add .storage-access-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: var(--font-size-12, 12px);
+}
+
+#sandbox-settlement-manager-storage-access-add .storage-access-add-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+#sandbox-settlement-manager-storage-access-add .storage-access-add-level-select {
+  flex: 0 0 auto;
+  width: 7rem;
+  font-size: var(--font-size-11, 11px);
+}
+
+#sandbox-settlement-manager-storage-group-edit .storage-access-empty,
+#sandbox-settlement-manager-storage-access-add .storage-access-empty,
+#sandbox-settlement-manager-storage-access-manage .storage-access-empty {
+  margin: 0;
+  color: var(--color-text-dark-inactive, #999);
+  font-style: italic;
+}
+
+#sandbox-settlement-manager-settlement-manage .storage-manage-guests-btn,
+#sandbox-settlement-manager-location-detail .storage-manage-guests-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+/* -------------------------------------------- */
+/*  Stable Contracts                             */
+/* -------------------------------------------- */
+
+#sandbox-settlement-manager-sub-type-edit .ssm-contract-type-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-negotiate-contract .ssm-negotiate-intro {
+  margin: 0 0 0.5rem;
+}
+
+#sandbox-settlement-manager-negotiate-contract .ssm-negotiate-wage-row,
+#sandbox-settlement-manager-contract-create .ssm-negotiate-wage-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#sandbox-settlement-manager-negotiate-contract .ssm-loan-amount-input,
+#sandbox-settlement-manager-contract-create .ssm-loan-amount-input {
+  width: 4.5rem;
+  flex-shrink: 0;
+}
+
+#sandbox-settlement-manager-negotiate-contract .ssm-loan-currency-select,
+#sandbox-settlement-manager-negotiate-contract .ssm-wage-period-select,
+#sandbox-settlement-manager-contract-create .ssm-loan-currency-select,
+#sandbox-settlement-manager-contract-create .ssm-wage-period-select {
+  width: auto;
+  flex-shrink: 0;
+}
+
+#sandbox-settlement-manager-negotiate-contract .ssm-loan-per-label,
+#sandbox-settlement-manager-contract-create .ssm-loan-per-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-negotiate-contract .form-footer,
+#sandbox-settlement-manager-contract-create .form-footer {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border-light-secondary, #ccc);
+}
+
+#sandbox-settlement-manager-contract-create .ssm-contract-mode-row {
+  display: flex;
+  gap: 1rem;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-contract-mode-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-row.hidden {
+  display: none;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-search {
+  flex: 1;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.4rem;
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.05));
+  border: 1px solid var(--color-border-light-tertiary, #ccc);
+  border-radius: 3px;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-selected.hidden {
+  display: none;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-selected-name {
+  flex: 1;
+  font-size: var(--font-size-13, 13px);
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-clear {
+  cursor: pointer;
+  color: var(--color-text-dark-secondary, #666);
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-results {
+  list-style: none;
+  padding: 0;
+  margin: 0.3rem 0 0;
+  border: 1px solid var(--color-border-light-tertiary, #ccc);
+  border-radius: 3px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-results:empty {
+  display: none;
+  border: none;
+  margin: 0;
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-result {
+  padding: 0.3rem 0.5rem;
+  cursor: pointer;
+  font-size: var(--font-size-13, 13px);
+}
+
+#sandbox-settlement-manager-contract-create .ssm-actor-link-result:hover {
+  background: var(--color-bg-option, rgba(0, 0, 0, 0.08));
+}
+
+#sandbox-settlement-manager-contract-manager .ssm-contract-manager-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+#sandbox-settlement-manager-contract-details .ssm-contract-terms {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
+#sandbox-settlement-manager-contract-details .ssm-contract-terms dt {
+  font-weight: bold;
+  color: var(--color-text-dark-secondary, #555);
+}
+
+#sandbox-settlement-manager-contract-details .ssm-contract-terms dd {
+  margin: 0;
+}
+
+#sandbox-settlement-manager-contract-details .ssm-contract-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 500;
+}
+
+#sandbox-settlement-manager-contract-details .ssm-contract-notes textarea {
+  font-family: inherit;
+  font-size: var(--font-size-12, 12px);
+  resize: vertical;
+}
+
+#sandbox-settlement-manager-contract-manager .ssm-contract-manager-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+/* The sheet-injected "Contract Details" header-control button, left of the kebab. */
+.ssm-contract-btn {
+  cursor: pointer;
 }
 
