@@ -11,7 +11,7 @@ export class ItemConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
     id: `${MODULE_ID}-item-config`,
     tag: "form",
     form: { handler: ItemConfigApp.#onSubmit, closeOnSubmit: true },
-    window: { title: "SANDBOX_SETTLEMENT_MANAGER.setting.itemConfig.name" },
+    window: { title: "SANDBOX_SETTLEMENT_MANAGER.setting.itemConfig.name", resizable: true },
     position: { width: 540 },
     actions: {
       addItemType:    ItemConfigApp.#onAddItemType,

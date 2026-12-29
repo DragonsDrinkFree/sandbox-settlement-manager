@@ -2322,6 +2322,19 @@
 /*  Item Config Settings                        */
 /* -------------------------------------------- */
 
+/* Core clips .window-content (overflow: hidden) at the window's max-height, so the form part must
+   scroll itself. This also keeps the Save footer pinned and visible. */
+#sandbox-settlement-manager-item-config [data-application-part="form"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+
+#sandbox-settlement-manager-item-config [data-application-part="footer"] {
+  flex: 0 0 auto;
+}
+
 #sandbox-settlement-manager-item-config .global-item-config {
   margin-bottom: 1rem;
 }
